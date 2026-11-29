@@ -228,6 +228,8 @@ void LaneComponent::mouseDown (const juce::MouseEvent& e)
         {
             trimClip = c;
             trimSide = side;
+            if (cb.editStarted)
+                cb.editStarted();
             return;
         }
     }
@@ -255,6 +257,8 @@ void LaneComponent::mouseDown (const juce::MouseEvent& e)
         {
             dragClip = clip;
             dragClipStart = clip->visibleStart();   // the visible beginning snaps to the grid
+            if (cb.editStarted)
+                cb.editStarted();
         }
     }
     else
@@ -331,6 +335,8 @@ void LaneComponent::mouseUp (const juce::MouseEvent&)
         trimClip = nullptr;
         if (cb.trimmed)
             cb.trimmed();
+        if (cb.editFinished)
+            cb.editFinished();
         return;
     }
     if (marqueeing && cb.marquee)
@@ -340,6 +346,8 @@ void LaneComponent::mouseUp (const juce::MouseEvent&)
     if (dragClip != nullptr && ! didDrag && pressedOnSelected && plainPress && view.selected.size() > 1 && cb.clipClickedAlone)
         cb.clipClickedAlone (dragClip);
 
+    if (dragClip != nullptr && cb.editFinished)
+        cb.editFinished();
     dragClip = nullptr;
     marqueeing = false;
     didDrag = false;

@@ -317,6 +317,28 @@ void Track::removeClip (int clipId)
     }
 }
 
+void Track::applyClipPlacements (std::vector<ClipPlacement> placements, double beatSeconds)
+{
+    std::sort (placements.begin(), placements.end(), [] (const auto& a, const auto& b) { return a.index < b.index; });
+    const juce::SpinLock::ScopedLockType lock (clipLock);
+    for (const auto& p : placements)
+    {
+        auto at = std::find (clips.begin(), clips.end(), p.clip);
+        if (p.index < 0)
+        {
+            if (at != clips.end())
+                clips.erase (at);
+            continue;
+        }
+
+        p.clip->start = p.start * beatSeconds;
+        p.clip->trimIn = p.trimIn;
+        p.clip->trimOut = p.trimOut;
+        if (at == clips.end())
+            clips.insert (clips.begin() + juce::jmin (p.index, (int) clips.size()), p.clip);
+    }
+}
+
 double Track::getEndSeconds() const
 {
     double end = 0.0;

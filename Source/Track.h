@@ -89,6 +89,13 @@ public:
     void setLive (const std::shared_ptr<Clip>& clip, std::shared_ptr<LiveStretch> live);
     std::shared_ptr<Clip> splitClip (const std::shared_ptr<Clip>& clip, double time, int rightId);
     void removeClip (int clipId);
+    struct ClipPlacement
+    {
+        std::shared_ptr<Clip> clip;
+        int index = -1; // absent from the track
+        double start = 0.0, trimIn = 0.0, trimOut = 0.0;
+    };
+    void applyClipPlacements (std::vector<ClipPlacement> placements, double beatSeconds);
     // swaps the audio of a clip; if it is sounding right now, it carries on at the same musical point
     void replaceClipData (const std::shared_ptr<Clip>& clip, std::shared_ptr<ClipData> newData, double clockNow);
     // tempo changed by factor r = oldBpm / newBpm: clips stay on their bars, sounding audio stays continuous

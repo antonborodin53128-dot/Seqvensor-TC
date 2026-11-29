@@ -661,10 +661,20 @@ void MainComponent::rebuildTracks()
     lane.laneMenu = [this] (std::shared_ptr<Track> t, double time, juce::Point<int> p) { showLaneMenu (t, time, p); raiseMenus(); };
     lane.filesDropped = [this] (std::shared_ptr<Track> t, const juce::StringArray& f, double time) { addAudioFiles (t, f, time); };
     lane.changed = [this] { repaintTimeline(); };
+    lane.editStarted = [this] { clipGestureStart = captureClips(); };
+    lane.editFinished = [this]
+    {
+        recordClipEdit (clipGestureStart, false);
+        clipGestureStart.clear();
+    };
     lane.cutClip = [this] (std::shared_ptr<Track> t, std::shared_ptr<Clip> c, double time)
     {
+        const auto before = captureClips();
         if (auto right = engine.splitClip (t, c, time))
+        {
             timelineView.selected = { right->id };
+            recordClipEdit (before);
+        }
         repaintTimeline();
     };
     lane.trimmed = [this] { engine.clipsChanged(); repaintTimeline(); };
@@ -1023,7 +1033,15 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
                                                              });
                                  break;
                              }
-                             case 3: for (auto& c : group) c->start.store (c->start.load() - c->visibleStart()); eng.clipsChanged(); break;   // the visible part begins on bar 1
+                             case 3:
+                             {
+                                 const auto before = safe->captureClips();
+                                 for (auto& c : group)
+                                     c->start.store (c->start.load() - c->visibleStart());
+                                 eng.clipsChanged();
+                                 safe->recordClipEdit (before, false);
+                                 break;
+                             }
                              case 5:
                              {
                                  const bool newValue = ! clip->followTempo.load();
@@ -1055,7 +1073,9 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
                              case 7:
                                  if (! safe->timelineView.locked && safe->trackOf (clip) == track)
                                  {
+                                     const auto before = safe->captureClips();
                                      eng.removeClip (track, clip->id);
+                                     safe->recordClipEdit (before);
                                      safe->timelineView.selected.erase (clip->id);
                                      safe->refreshStrips();
                                  }
@@ -2750,6 +2770,9 @@ void MainComponent::preloadNeighbours()
 
 void MainComponent::switchToSequence (juce::String name, int indexInPlaylist)
 {
+    clipHistory.clear();
+    clipHistoryPosition = 0;
+    clipGestureStart.clear();
     auto seq = engine.obtainSequence (library.sequenceFile (name));
     pluginWindows.clear();
     engine.activateSequence (seq);
@@ -3085,6 +3108,7 @@ void MainComponent::deleteSelectedClips()
     if (timelineView.selected.empty())
         return;
 
+    const auto before = captureClips();
     for (auto& t : engine.getTracks())
     {
         std::vector<int> ids;
@@ -3094,10 +3118,84 @@ void MainComponent::deleteSelectedClips()
         for (int id : ids)
             engine.removeClip (t, id);
     }
+    recordClipEdit (before);
     timelineView.selected.clear();
     refreshStrips();
     repaintTimeline();
 }
+MainComponent::ClipSnapshot MainComponent::captureClips() const
+{
+    ClipSnapshot snapshot;
+    const auto beat = engine.getBeatSeconds();
+    for (const auto& track : engine.getTracks())
+    {
+        int index = 0;
+        for (const auto& clip : track->getClips())
+            snapshot.emplace (clip->id, ClipHistoryItem { track, { clip, index++, clip->start.load() / beat,
+                                                                 clip->trimIn.load(), clip->trimOut.load() } });
+    }
+    return snapshot;
+}
+
+void MainComponent::recordClipEdit (const ClipSnapshot& before, bool placementsMayChange)
+{
+    const auto after = captureClips();
+    std::vector<ClipChange> changes;
+    for (const auto& [id, old] : before)
+    {
+        if (const auto it = after.find (id); it != after.end())
+        {
+            const auto& current = it->second.placement;
+            const auto& previous = old.placement;
+            if (current.start != previous.start || current.trimIn != previous.trimIn || current.trimOut != previous.trimOut)
+                changes.push_back ({ old.track, previous, current });
+        }
+        else if (placementsMayChange)
+            changes.push_back ({ old.track, old.placement, { old.placement.clip } });
+    }
+    if (placementsMayChange)
+        for (const auto& [id, current] : after)
+            if (before.count (id) == 0)
+                changes.push_back ({ current.track, { current.placement.clip }, current.placement });
+
+    if (changes.empty())
+        return;
+    clipHistory.resize (clipHistoryPosition);
+    clipHistory.push_back (std::move (changes));
+    if (clipHistory.size() > 32)
+        clipHistory.erase (clipHistory.begin());
+    clipHistoryPosition = clipHistory.size();
+}
+
+void MainComponent::stepClipHistory (bool redo)
+{
+    if ((redo && clipHistoryPosition == clipHistory.size()) || (! redo && clipHistoryPosition == 0))
+        return;
+    const auto& changes = clipHistory[redo ? clipHistoryPosition++ : --clipHistoryPosition];
+    const auto activeTracks = engine.getTracks();
+    std::map<std::shared_ptr<Track>, std::vector<Track::ClipPlacement>> edits;
+    for (const auto& change : changes)
+        if (auto track = change.track.lock(); std::find (activeTracks.begin(), activeTracks.end(), track) != activeTracks.end())
+            edits[track].push_back (redo ? change.after : change.before);
+
+    const auto beat = engine.getBeatSeconds();
+    timelineView.selected.clear();
+    for (auto& [track, placements] : edits)
+    {
+        track->applyClipPlacements (placements, beat);
+        for (const auto& p : placements)
+            if (p.index >= 0)
+            {
+                timelineView.selected.insert (p.clip->id);
+                engine.ensureLive (track, p.clip);
+            }
+    }
+    engine.clipsChanged();
+    refreshStrips();
+    repaintTimeline();
+    say (redo ? "Действие повторено"_ru : "Действие отменено"_ru);
+}
+
 
 namespace
 {
@@ -3256,6 +3354,14 @@ void MainComponent::duplicateItem (const CopySource& source)
 
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
+    const auto undo = juce::KeyPress ('z', juce::ModifierKeys::ctrlModifier, 0);
+    const auto redo = juce::KeyPress ('z', juce::ModifierKeys::ctrlModifier | juce::ModifierKeys::shiftModifier, 0);
+    if (key == undo || key == redo)
+    {
+        if (! timelineView.locked && clipGestureStart.empty())
+            stepClipHistory (key == redo);
+        return true;
+    }
     if (key == juce::KeyPress ('c', juce::ModifierKeys::ctrlModifier, 0))
     {
         copiedItem = getCopySource (playerBar.getTab());

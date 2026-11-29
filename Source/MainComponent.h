@@ -137,6 +137,20 @@ private:
     void marqueeSelect (juce::Rectangle<int> screenRect, bool finished);
     void selectAllClips();
     void deleteSelectedClips();
+    struct ClipHistoryItem
+    {
+        std::weak_ptr<Track> track;
+        Track::ClipPlacement placement;
+    };
+    using ClipSnapshot = std::map<int, ClipHistoryItem>;
+    struct ClipChange
+    {
+        std::weak_ptr<Track> track;
+        Track::ClipPlacement before, after;
+    };
+    ClipSnapshot captureClips() const;
+    void recordClipEdit (const ClipSnapshot& before, bool placementsMayChange = true);
+    void stepClipHistory (bool redo);
     void addTrack();
     void tapTempo();
     void keepNormalWindow();
@@ -170,6 +184,9 @@ private:
     int anchorRow = -1;
     std::set<int> marqueeBase;
     std::vector<std::pair<std::shared_ptr<Clip>, double>> dragOrigins;
+    ClipSnapshot clipGestureStart;
+    std::vector<std::vector<ClipChange>> clipHistory;
+    size_t clipHistoryPosition = 0;
     juce::StringArray projectRows, playlistRows, otherTracks;
     PlayerBar playerBar;
     juce::TooltipWindow tooltipWindow { this, 600 };

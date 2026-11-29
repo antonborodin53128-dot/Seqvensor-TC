@@ -67,6 +67,7 @@ public:
         std::function<void (std::shared_ptr<Track>, const juce::StringArray& files, double time)> filesDropped;
         std::function<void()> changed;   // clips moved: repaint everything
         std::function<void (std::shared_ptr<Track>, std::shared_ptr<Clip>, double time)> cutClip;   // scissors tool or Alt + click
+        std::function<void()> editStarted, editFinished;
         std::function<void()> trimmed;                                                              // an edge was dragged
     };
 
