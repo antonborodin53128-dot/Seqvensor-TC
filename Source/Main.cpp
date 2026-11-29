@@ -42,7 +42,6 @@ public:
             : DocumentWindow (name, juce::Colour (0xff181b1f), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
-            setIcon (firstbar::windowIcon());
             setContentOwned (new MainComponent(), true);
             setResizable (true, true);
             setResizeLimits (760, 420, 4000, 3000);
@@ -53,7 +52,11 @@ public:
             else
                 centreWithSize (getWidth(), getHeight());
 
+            const auto icon = firstbar::windowIcon();
+            setIcon (icon);
             setVisible (true);
+            if (auto* peer = getPeer())
+                peer->setIcon (icon);
         }
 
         ~MainWindow() override
