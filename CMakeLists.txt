@@ -42,10 +42,13 @@ if(WIN32)
     endif()
     set(ORT_VERSION 1.22.0)
     FetchContent_Declare(onnxruntime
-        URL https://github.com/microsoft/onnxruntime/releases/download/v${ORT_VERSION}/onnxruntime-win-${ORT_ARCH}-${ORT_VERSION}.zip
+        URL https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime/${ORT_VERSION}/microsoft.ml.onnxruntime.${ORT_VERSION}.nupkg
+        DOWNLOAD_NAME microsoft.ml.onnxruntime.${ORT_VERSION}.zip
+        URL_HASH SHA256=d571e63a2329baacb713f441e65ad75284de354db6e1ac435fe4bebbb417986a
         SOURCE_SUBDIR no-cmake-here)
     FetchContent_MakeAvailable(onnxruntime)
-    set(ORT_DLL_PATH "${onnxruntime_SOURCE_DIR}/lib/onnxruntime.dll")
+    set(ORT_NATIVE_DIR "${onnxruntime_SOURCE_DIR}/runtimes/win-${ORT_ARCH}/native")
+    set(ORT_DLL_PATH "${ORT_NATIVE_DIR}/onnxruntime.dll")
     set(MODEL_PATH "${CMAKE_SOURCE_DIR}/Resources/nmp.onnx")
     configure_file(Resources/embedded.rc.in ${CMAKE_BINARY_DIR}/embedded.rc @ONLY)
 endif()
@@ -89,8 +92,8 @@ target_sources(TC PRIVATE
 
 if(WIN32)
     target_sources(TC PRIVATE ${CMAKE_BINARY_DIR}/embedded.rc)
-    target_include_directories(TC PRIVATE ${onnxruntime_SOURCE_DIR}/include)
-    target_link_libraries(TC PRIVATE ${onnxruntime_SOURCE_DIR}/lib/onnxruntime.lib delayimp)
+    target_include_directories(TC PRIVATE ${onnxruntime_SOURCE_DIR}/build/native/include)
+    target_link_libraries(TC PRIVATE ${ORT_NATIVE_DIR}/onnxruntime.lib delayimp)
     target_link_options(TC PRIVATE /DELAYLOAD:onnxruntime.dll)
     target_include_directories(TC PRIVATE ${ASIO_INCLUDE_DIR})
 endif()
