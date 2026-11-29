@@ -515,7 +515,7 @@ private:
                                              IconButton (IconButton::Icon::Arrow) };
     bool slotUsed[Track::numSlots] {};
 
-    StateButton muteButton { "Звук"_ru, StateButton::Style::Text };
+    StateButton muteButton { "Выкл."_ru, StateButton::Style::Text };
     StateButton soloButton { "Соло"_ru, StateButton::Style::Text };
     PanKnobLook panLook;
     juce::Slider panSlider;

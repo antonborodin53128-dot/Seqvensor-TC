@@ -34,7 +34,12 @@ void Engine::initialise()
     // saved plugin list
     auto listFile = getDataDirectory().getChildFile ("plugins.xml");
     if (auto xml = juce::XmlDocument::parse (listFile))
+    {
         knownPlugins.recreateFromXml (*xml);
+        for (const auto& description : knownPlugins.getTypes())
+            if (description.pluginFormatName == BuiltinFormat::formatName())
+                knownPlugins.removeType (description);
+    }
     for (auto& d : BuiltinFormat::allDescriptions())
         knownPlugins.addType (d);   // the built-in effects are always in the list
 
@@ -260,7 +265,10 @@ void Engine::addPluginToTrack (const std::shared_ptr<Track>& track, int slotInde
             instance->setRateAndBufferSizeDetails (currentSampleRate, currentBlockSize);
             instance->prepareToPlay (currentSampleRate, currentBlockSize);
 
-            trackPtr->setPlugin (slotIndex, std::move (instance), description);
+            auto displayDescription = description;
+            if (description.pluginFormatName == BuiltinFormat::formatName())
+                instance->fillInPluginDescription (displayDescription);
+            trackPtr->setPlugin (slotIndex, std::move (instance), std::move (displayDescription));
             if (auto* slot = trackPtr->getSlot (slotIndex))
                 slot->bypass.store (bypassed);
             trackPtr->conformLayouts();   // a mono track gives its plugins a mono layout
@@ -1163,7 +1171,7 @@ void Engine::addClipFromFile (const std::shared_ptr<Track>& track, const juce::F
                             const int tempoSamples = juce::jmin (data->numSamples, (int) (data->sampleRate * 150.0));
                             std::vector<float> mono;
                             data->getMono (mono, keep, juce::jmax (0, (tempoSamples - keep) / 2));
-                            const auto hist = computeKeyHist (mono, data->sampleRate, 30);
+                            const auto hist = computeKeyHist (mono, data->sampleRate);
                             const auto error = keyEngineError();
                             if (hist.valid)
                             {

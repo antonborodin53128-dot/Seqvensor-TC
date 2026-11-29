@@ -98,7 +98,8 @@ namespace
                 Ort::InitApi();
                 env = std::make_unique<Ort::Env> (ORT_LOGGING_LEVEL_ERROR, "tc");
                 Ort::SessionOptions opts;
-                opts.SetIntraOpNumThreads (2);
+                opts.SetIntraOpNumThreads (juce::jlimit (1, 4, juce::SystemStats::getNumCpus()));
+                opts.AddConfigEntry ("session.intra_op.allow_spinning", "0");
                 opts.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
                 session = std::make_unique<Ort::Session> (*env, model, modelSize, opts);
                 ok = true;
@@ -202,7 +203,7 @@ namespace
     }
 }
 
-KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_t maxWindows)
+KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
 {
     KeyHist result;
    #if JUCE_WINDOWS
@@ -217,12 +218,8 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_
     audio.insert (audio.begin(), (size_t) overlapLen / 2, 0.0f);
     std::vector<float> window ((size_t) windowLen), notes;
 
-    const size_t totalWindows = (audio.size() + hopLen - 1) / hopLen;
-    const size_t count = maxWindows > 0 ? std::min (totalWindows, maxWindows) : totalWindows;
-    const auto massScale = (float) totalWindows / (float) count;
-    for (size_t i = 0; i < count; ++i)
+    for (size_t pos = 0; pos < audio.size(); pos += (size_t) hopLen)
     {
-        const size_t pos = i * totalWindows / count * hopLen;
         const size_t have = std::min ((size_t) windowLen, audio.size() - pos);
         const float* samples = audio.data() + pos;
         double energy = 0.0;
@@ -247,7 +244,7 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_
             {
                 const float p = notes[(size_t) f * numPitches + (size_t) m] - noteThreshold;
                 if (p > 0.0f)
-                    result.v[(m + 21) % 12] += p * massScale;
+                    result.v[(m + 21) % 12] += p;
             }
     }
 
@@ -255,7 +252,7 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_
         result.mass += x;
     result.valid = result.mass > 1.0f;
    #else
-    juce::ignoreUnused (mono, sampleRate, maxWindows);
+    juce::ignoreUnused (mono, sampleRate);
    #endif
     return result;
 }

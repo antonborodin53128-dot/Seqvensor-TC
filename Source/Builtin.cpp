@@ -2021,7 +2021,7 @@ namespace
             lcS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " Гц"_ru; };
             hcS.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 1) + " кГц"_ru : juce::String ((int) v) + " Гц"_ru; };
             daS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " %"; };
-            toS.textFromValueFunction = [] (double v) { return std::abs (v) < 0.05 ? juce::String ("FLAT") : (v < 0 ? "DARK " : "BRIGHT ") + juce::String (std::abs (v), 1); };
+            toS.textFromValueFunction = [] (double v) { return std::abs (v) < 0.05 ? "РОВНО"_ru : (v < 0 ? "ТЕМНЕЕ "_ru : "ЯРЧЕ "_ru) + juce::String (std::abs (v), 1); };
             mxS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " %"; };
             for (auto* s : { &pdS, &deS, &lcS, &hcS, &daS, &toS, &mxS })
                 s->updateText();
@@ -2678,7 +2678,7 @@ namespace
 
         void buildDefaultScenes()
         {
-            sceneName[0] = "Clean"; sceneName[1] = "Crunch"; sceneName[2] = "Solo"; sceneName[3] = "Ambient";
+            sceneName[0] = "Чистый"_ru; sceneName[1] = "Кранч"_ru; sceneName[2] = "Соло"_ru; sceneName[3] = "Эмбиент"_ru;
 
             // 1 Clean: bright clean amp with a little room
             put (0, model, 0); put (0, cab, 2); put (0, gain, 35); put (0, bass, 55); put (0, mid, 45); put (0, treble, 60);
@@ -3363,8 +3363,8 @@ namespace
                 g.drawText ("УД/МИН"_ru, lcd.withTrimmedTop (50.0f), juce::Justification::centred);
             const auto tl = plug.shownL.load(), tr = plug.shownR.load();
             g.setColour (muted);
-            g.drawText ("L  " + juce::String (tl * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topLeft);
-            g.drawText ("R  " + juce::String (tr * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topRight);
+            g.drawText ("Л  "_ru + juce::String (tl * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topLeft);
+            g.drawText ("П  "_ru + juce::String (tr * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topRight);
 
             // level meter
             auto m = meterRect().toFloat();

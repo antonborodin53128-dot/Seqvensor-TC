@@ -94,7 +94,7 @@ TrackComponent::TrackComponent (Engine& engineToUse, std::shared_ptr<Track> trac
     auto panTip = [this]
     {
         const int v = (int) std::round (panSlider.getValue() * 100.0);
-        panSlider.setTooltip ("Панорама: "_ru + (v == 0 ? juce::String ("центр"_ru) : (v < 0 ? "L" : "R") + juce::String (std::abs (v)))
+        panSlider.setTooltip ("Панорама: "_ru + (v == 0 ? juce::String ("центр"_ru) : (v < 0 ? "Л "_ru : "П "_ru) + juce::String (std::abs (v)))
                               + " (двойной клик - в центр)"_ru);
     };
     panTip();

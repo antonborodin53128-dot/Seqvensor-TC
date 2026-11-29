@@ -1070,7 +1070,7 @@ void MainComponent::showInputMenu (const std::shared_ptr<Track>& track, juce::Co
     if (! anyBus)
         bus.addItem (9999, "(нет других дорожек)"_ru, false);
 
-    menu.addSubMenu ("Bus", bus);
+    menu.addSubMenu ("Шина"_ru, bus);
     menu.addSeparator();
 
     const int il = track->inputL.load();
@@ -1722,7 +1722,7 @@ void MainComponent::updateKeyDisplay()
             tip = "Тональность ещё не определена: нужны клипы с выраженными нотами"_ru;
     }
     else
-        tip = "Тональность задаётся вручную (шестерёнка: определение по миксу или Live)"_ru;
+        tip = "Тональность задаётся вручную (шестерёнка: определение по миксу или по входу дорожки)"_ru;
 
     if (mode != 2 && shift != 0 && text == "Тон: -"_ru)
         text = "Тон: "_ru + juce::String (shift > 0 ? "+" : "") + juce::String (shift);

@@ -108,8 +108,8 @@ void ClipData::buildPeaks()
 {
     const int blocks = (numSamples + peakBlock - 1) / peakBlock;
     peaks.assign ((size_t) blocks * 2, 0.0f);
-    const float* l = audio.getReadPointer (0, startSample);
-    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1, startSample) : nullptr;
+    const float* l = audio.getReadPointer (0);
+    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1) : nullptr;
     for (int b = 0; b < blocks; ++b)
     {
         float lo = 1.0e9f, hi = -1.0e9f;
@@ -133,8 +133,8 @@ void ClipData::draw (juce::Graphics& g, juce::Rectangle<int> area, double t0, do
     const float mid = (float) area.getCentreY();
     const float half = (float) area.getHeight() * 0.5f - 1.0f;
     const double secPerPx = (t1 - t0) / (double) area.getWidth();
-    const float* l = audio.getReadPointer (0, startSample);
-    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1, startSample) : nullptr;
+    const float* l = audio.getReadPointer (0);
+    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1) : nullptr;
 
     for (int px = 0; px < area.getWidth(); ++px)
     {
