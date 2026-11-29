@@ -35,7 +35,7 @@ public:
         {
             g.setColour (on ? juce::Colours::white : offTextColour);
             g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-            g.drawText (getButtonText(), getLocalBounds(), juce::Justification::centred);
+            g.drawFittedText (getButtonText(), getLocalBounds().reduced (3, 0), juce::Justification::centred, 1);
         }
         else
         {

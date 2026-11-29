@@ -1516,7 +1516,7 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
                         return;
                     }
                     save (name);
-                });
+                }, "Save", "Cancel");
         }
         else
         {
@@ -2100,12 +2100,12 @@ void MainComponent::say (const juce::String& message)
 
 
 void MainComponent::askText (const juce::String& title, const juce::String& label, const juce::String& initial,
-                             std::function<void (juce::String)> done)
+                             std::function<void (juce::String)> done, juce::String accept, juce::String cancel)
 {
     auto* w = new juce::AlertWindow (title, label, juce::MessageBoxIconType::NoIcon);
     w->addTextEditor ("text", initial);
-    w->addButton ("Готово"_ru, 1, juce::KeyPress (juce::KeyPress::returnKey));
-    w->addButton ("Отмена"_ru, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+    w->addButton (accept, 1, juce::KeyPress (juce::KeyPress::returnKey));
+    w->addButton (cancel, 0, juce::KeyPress (juce::KeyPress::escapeKey));
     w->enterModalState (true,
                         juce::ModalCallbackFunction::create ([w, done] (int result)
                         {

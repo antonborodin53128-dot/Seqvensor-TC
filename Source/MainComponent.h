@@ -126,7 +126,8 @@ private:
     void saveEverything (bool announce);
     void say (const juce::String& message);
     void askText (const juce::String& title, const juce::String& label, const juce::String& initial,
-                  std::function<void (juce::String)> done);
+                  std::function<void (juce::String)> done,
+                  juce::String accept = "Готово"_ru, juce::String cancel = "Отмена"_ru);
     void confirmDelete (const juce::String& message, std::function<void()> done);
     // clip selection
     std::vector<std::shared_ptr<Clip>> selectedClips() const;
