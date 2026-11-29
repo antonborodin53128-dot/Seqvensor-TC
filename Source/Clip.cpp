@@ -168,12 +168,12 @@ void ClipData::draw (juce::Graphics& g, juce::Rectangle<int> area, double t0, do
     }
 }
 
-void ClipData::getMono (std::vector<float>& out, int maxSamples, int startSample) const
+void ClipData::getMono (std::vector<float>& out, int maxSamples) const
 {
-    const int n = juce::jmin (numSamples - startSample, maxSamples);
+    const int n = juce::jmin (numSamples, maxSamples);
     out.resize ((size_t) n);
-    const float* l = audio.getReadPointer (0, startSample);
-    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1, startSample) : nullptr;
+    const float* l = audio.getReadPointer (0);
+    const float* r = audio.getNumChannels() > 1 ? audio.getReadPointer (1) : nullptr;
     for (int i = 0; i < n; ++i)
         out[(size_t) i] = r != nullptr ? 0.5f * (l[i] + r[i]) : l[i];
 }

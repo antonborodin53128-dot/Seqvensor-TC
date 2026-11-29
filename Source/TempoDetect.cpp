@@ -12,70 +12,50 @@
 
 namespace
 {
-    class TempoFft
+    void fftInPlace (std::vector<std::complex<float>>& a)
     {
-    public:
-        explicit TempoFft (size_t size) : reversed (size), factors (size)
+        const size_t n = a.size();
+        for (size_t i = 1, j = 0; i < n; ++i)
         {
-            for (size_t i = 1, j = 0; i < size; ++i)
-            {
-                size_t bit = size >> 1;
-                for (; j & bit; bit >>= 1)
-                    j ^= bit;
+            size_t bit = n >> 1;
+            for (; j & bit; bit >>= 1)
                 j ^= bit;
-                reversed[i] = j;
-            }
-            for (size_t len = 2; len <= size; len <<= 1)
+            j ^= bit;
+            if (i < j)
+                std::swap (a[i], a[j]);
+        }
+        for (size_t len = 2; len <= n; len <<= 1)
+        {
+            const float ang = -6.28318530718f / (float) len;
+            const std::complex<float> wl (std::cos (ang), std::sin (ang));
+            for (size_t i = 0; i < n; i += len)
             {
-                const float angle = -6.28318530718f / (float) len;
-                const std::complex<float> increment (std::cos (angle), std::sin (angle));
-                std::complex<float> factor (1.0f, 0.0f);
+                std::complex<float> w (1.0f, 0.0f);
                 for (size_t k = 0; k < len / 2; ++k)
                 {
-                    factors[len / 2 + k] = factor;
-                    factor *= increment;
+                    const auto u = a[i + k], v = a[i + k + len / 2] * w;
+                    a[i + k] = u + v;
+                    a[i + k + len / 2] = u - v;
+                    w *= wl;
                 }
             }
         }
-
-        void transform (const float* source, const std::vector<float>& window, std::vector<std::complex<float>>& buffer) const
-        {
-            const auto size = buffer.size();
-            for (size_t i = 0; i < size; ++i)
-                buffer[i] = { source[reversed[i]] * window[reversed[i]], 0.0f };
-
-            for (size_t len = 2; len <= size; len <<= 1)
-                for (size_t i = 0; i < size; i += len)
-                    for (size_t k = 0; k < len / 2; ++k)
-                    {
-                        const auto u = buffer[i + k];
-                        const auto v = buffer[i + k + len / 2] * factors[len / 2 + k];
-                        buffer[i + k] = u + v;
-                        buffer[i + k + len / 2] = u - v;
-                    }
-        }
-
-    private:
-        std::vector<size_t> reversed;
-        std::vector<std::complex<float>> factors;
-    };
+    }
 }
 
-TempoResult detectTempoEx (const std::vector<float>& monoIn, double sr)
+static TempoResult analyseTempo (const float* mono, size_t total, double sr, double minimumSeconds)
 {
     TempoResult out;
-    if (sr <= 0.0 || (double) monoIn.size() < sr * 6.0)
+    if (sr <= 0.0 || (double) total < sr * minimumSeconds)
         return out;
 
     // analyse at most 3 minutes, taken from the middle (intros are often not representative)
     const size_t maxLen = (size_t) (sr * 180.0);
-    size_t offset = 0, total = monoIn.size();
     if (total > maxLen)
     {
-        offset = (total - maxLen) / 2;
+        mono += (total - maxLen) / 2;
         total = maxLen;
     }
-    const float* mono = monoIn.data() + offset;
 
     const int fftSize = sr > 70000.0 ? 4096 : 2048;
     const int hop = std::max (64, (int) std::lround (sr / 200.0));   // ~5 ms
@@ -102,7 +82,6 @@ TempoResult detectTempoEx (const std::vector<float>& monoIn, double sr)
     for (int i = 0; i < fftSize; ++i)
         window[(size_t) i] = 0.5f - 0.5f * std::cos (6.28318530718f * (float) i / (float) (fftSize - 1));
 
-    const TempoFft fft ((size_t) fftSize);
     std::vector<std::complex<float>> buf ((size_t) fftSize);
     std::vector<float> prev ((size_t) bins, 0.0f);
     std::vector<std::vector<float>> band ((size_t) numBands, std::vector<float> ((size_t) frames, 0.0f));
@@ -110,16 +89,16 @@ TempoResult detectTempoEx (const std::vector<float>& monoIn, double sr)
     for (int f = 0; f < frames; ++f)
     {
         const float* src = mono + (size_t) f * hop;
-        fft.transform (src, window, buf);
+        for (int i = 0; i < fftSize; ++i)
+            buf[(size_t) i] = std::complex<float> (src[i] * window[(size_t) i], 0.0f);
+        fftInPlace (buf);
 
         for (int k = 1; k < bins; ++k)
         {
             const int b = bandOf[k];
-            if (b < 0)
-                continue;
-
-            const float m = std::log (1.0f + 200.0f * std::sqrt (std::norm (buf[(size_t) k])) / (float) fftSize * 4.0f);
-            band[(size_t) b][(size_t) f] += std::max (0.0f, m - prev[(size_t) k]);
+            const float m = std::log (1.0f + 200.0f * std::abs (buf[(size_t) k]) / (float) fftSize * 4.0f);
+            if (b >= 0)
+                band[(size_t) b][(size_t) f] += std::max (0.0f, m - prev[(size_t) k]);
             prev[(size_t) k] = m;
         }
     }
@@ -257,6 +236,16 @@ TempoResult detectTempoEx (const std::vector<float>& monoIn, double sr)
     out.bpm = std::round (bpm * 100.0) / 100.0;
     out.confidence = conf;
     return out;
+}
+
+TempoResult detectTempoEx (const std::vector<float>& mono, double sr)
+{
+    return analyseTempo (mono.data(), mono.size(), sr, 6.0);
+}
+
+TempoResult detectLiveTempo (const float* mono, size_t samples, double sr)
+{
+    return analyseTempo (mono, samples, sr, liveTempoMinimumSeconds);
 }
 
 double detectTempo (const std::vector<float>& mono, double sr)

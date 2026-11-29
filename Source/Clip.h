@@ -45,7 +45,7 @@ struct ClipData
     void draw (juce::Graphics& g, juce::Rectangle<int> area, double t0, double t1) const;
 
     // Mono mix of a region, for analysis (tempo detection).
-    void getMono (std::vector<float>& out, int maxSamples, int startSample = 0) const;
+    void getMono (std::vector<float>& out, int maxSamples) const;
 };
 
 class LiveStretch;

@@ -29,7 +29,9 @@ void LiveKeyAnalyzer::prepare (double deviceRate)
             rate.store (deviceRate);
             written.store (0);
             lastSignal.store (-1);
-            resetAt.store (0);
+            resetAt = 0;
+            ++sourceRevision;
+            state.bpm = state.bpmConfidence = 0.0;
         }
         chanL.store (l);
     }
@@ -37,21 +39,41 @@ void LiveKeyAnalyzer::prepare (double deviceRate)
 
 void LiveKeyAnalyzer::setChannels (int left, int right)
 {
-    chanR.store (left >= 0 ? right : -1);
-    chanL.store (left);
-    lastSignal.store (-1);
-    reset();
     {
         const juce::ScopedLock sl (stateLock);
+        chanR.store (left >= 0 ? right : -1);
+        chanL.store (left);
+        lastSignal.store (-1);
+        resetAt = written.load();
+        ++sourceRevision;
+        const auto stamp = state.bpmStamp;
         state = State();
+        state.bpmStamp = stamp;
         state.active = left >= 0;
+    }
+    notify();
+}
+
+void LiveKeyAnalyzer::setWanted (bool key, bool tempo)
+{
+    {
+        const juce::ScopedLock sl (stateLock);
+        wantKey.store (key);
+        if (wantTempo.exchange (tempo) != tempo)
+            state.bpm = state.bpmConfidence = 0.0;
     }
     notify();
 }
 
 void LiveKeyAnalyzer::reset()
 {
-    resetAt.store (written.load());
+    {
+        const juce::ScopedLock sl (stateLock);
+        resetAt = written.load();
+        ++sourceRevision;
+        state.bpm = state.bpmConfidence = 0.0;
+    }
+    notify();
 }
 
 void LiveKeyAnalyzer::push (const float* const* inputs, int numInputs, int numSamples)
@@ -95,60 +117,100 @@ LiveKeyAnalyzer::State LiveKeyAnalyzer::getState() const
 
 void LiveKeyAnalyzer::run()
 {
+    constexpr int keyIntervalMs = 4000;
+    constexpr float minimumLevel = 0.0015f;
     std::vector<float> chunk;
+    double nextKey = 0.0, nextTempo = 0.0;
     while (! threadShouldExit())
     {
-        wait (4000);
+        wait (wantTempo.load() ? liveTempoIntervalMs : keyIntervalMs);
         if (threadShouldExit())
             break;
-        if (chanL.load() < 0 || (! wantKey.load() && ! wantTempo.load()))
+
+        const auto now = juce::Time::getMillisecondCounterHiRes();
+        double sr;
+        long long revision, w, from;
+        bool analyseKey, analyseBpm;
+        size_t tempoSamples;
+        {
+            const juce::ScopedLock sl (stateLock);
+            if (chanL.load() < 0)
+                continue;
+
+            revision = sourceRevision;
+            sr = rate.load();
+            w = written.load (std::memory_order_acquire);
+            const auto cap = (long long) ring.size();
+            const auto available = w - std::max (resetAt, w - cap + (long long) sr);
+            if (available <= 0)
+                continue;
+            if (revision != seenRevision)
+            {
+                seenRevision = revision;
+                analysedTo = resetAt;
+                std::fill (std::begin (acc), std::end (acc), 0.0f);
+                accSeconds = 0.0;
+                shown = KeyGuess();
+                pendTonic = -1;
+                pendCount = 0;
+                nextKey = nextTempo = 0.0;
+            }
+
+            analyseKey = wantKey.load() && now >= nextKey && (double) available >= sr * 6.0;
+            analyseBpm = wantTempo.load() && now >= nextTempo && (double) available >= sr * liveTempoMinimumSeconds;
+            if (! analyseKey && ! analyseBpm)
+                continue;
+
+            tempoSamples = analyseBpm ? (size_t) std::min (available, (long long) (sr * liveTempoWindowSeconds)) : 0;
+            const auto count = analyseKey ? std::min (available, (long long) (sr * 30.0)) : (long long) tempoSamples;
+            from = w - count;
+            chunk.resize ((size_t) count);
+            const auto first = from % cap;
+            const auto beforeWrap = std::min (count, cap - first);
+            std::copy_n (ring.data() + first, beforeWrap, chunk.data());
+            std::copy_n (ring.data(), count - beforeWrap, chunk.data() + beforeWrap);
+        }
+
+        auto rms = [] (const float* samples, size_t count)
+        {
+            double energy = 0.0;
+            for (size_t i = 0; i < count; ++i)
+                energy += (double) samples[i] * samples[i];
+            return (float) std::sqrt (energy / (double) count);
+        };
+
+        if (analyseBpm)
+        {
+            nextTempo = now + liveTempoIntervalMs;
+            const auto* samples = chunk.data() + chunk.size() - tempoSamples;
+            const auto level = rms (samples, tempoSamples);
+            const auto tempo = level >= minimumLevel ? detectLiveTempo (samples, tempoSamples, sr) : TempoResult();
+            const juce::ScopedLock sl (stateLock);
+            if (sourceRevision == revision && wantTempo.load())
+            {
+                if (! analyseKey && ! wantKey.load())
+                    state.level = level;
+                if (tempo.confidence >= tempoMinConfidence)
+                {
+                    state.bpm = tempo.bpm;
+                    state.bpmConfidence = tempo.confidence;
+                    ++state.bpmStamp;
+                }
+            }
+        }
+
+        if (! analyseKey)
             continue;
 
-        const double sr = rate.load();
-        const long long cap = (long long) ring.size();
-        const long long w = written.load (std::memory_order_acquire);
-        const long long rs = resetAt.load();
-        long long from = std::max (w - (long long) (sr * 30.0), rs);
-        from = std::max (from, w - cap + (long long) sr);   // never read what the writer is about to overwrite
-        const long long count = w - from;
-        if ((double) count < sr * 6.0)
-            continue;   // too little music for a verdict
-
-        // a new song (reset, new channel, new device): the collected notes and the key on screen are dropped
-        if (rs != seenReset || analysedTo > w)
-        {
-            seenReset = rs;
-            analysedTo = rs;
-            std::fill (std::begin (acc), std::end (acc), 0.0f);
-            accSeconds = 0.0;
-            shown = KeyGuess();
-            pendTonic = -1;
-            pendCount = 0;
-        }
-        analysedTo = std::max (analysedTo, from);   // what fell out of the ring before it was analysed is skipped
-
-        chunk.resize ((size_t) count);
-        {
-            const juce::ScopedLock sl (stateLock);   // the ring is not replaced while it is copied
-            if ((long long) ring.size() != cap)
-                continue;
-            for (long long i = 0; i < count; ++i)
-                chunk[(size_t) i] = ring[(size_t) ((from + i) % cap)];
-        }
-
-        double e = 0.0;
-        for (float x : chunk)
-            e += (double) x * x;
-        const float rms = (float) std::sqrt (e / (double) count);
-
+        nextKey = now + keyIntervalMs;
+        analysedTo = std::max (analysedTo, from);
         State s;
         s.active = true;
-        s.level = rms;
+        s.level = rms (chunk.data(), chunk.size());
 
         // The key is judged from the whole song, not from the last half minute: only the audio that is new since the
         // last run goes through the network, and its notes are added to the song's histogram (the oldest part fades
         // with a half-life of three minutes, so a real key change still gets through).
-        if (wantKey.load())
         {
             const long long newCount = w - analysedTo;
             if ((double) newCount >= sr * 3.0)
@@ -199,7 +261,7 @@ void LiveKeyAnalyzer::run()
                             {
                                 shown = cand;
                                 pendCount = 0;
-                                    }
+                            }
                         }
                         else
                             pendCount = 0;
@@ -211,33 +273,15 @@ void LiveKeyAnalyzer::run()
             s.seconds = accSeconds;
         }
 
-        TempoResult tempo;
-        const bool tempoRun = wantTempo.load() && rms >= 0.0015f;
-        if (tempoRun)
-        {
-            const size_t keep = std::min ((size_t) count, (size_t) (sr * 20.0));
-            std::vector<float> tail (chunk.end() - (long) keep, chunk.end());
-            tempo = detectTempoEx (tail, sr);
-        }
-
         const juce::ScopedLock sl (stateLock);
-        if (wantKey.load() && (s.valid || ! state.valid || rms < 0.0015f))
+        if (sourceRevision != revision || ! wantKey.load())
+            continue;
+        state.level = s.level;
+        if (s.valid || ! state.valid || s.level < minimumLevel)
         {
-            const double bpm = state.bpm, conf = state.bpmConfidence;
-            const long long stamp = state.bpmStamp;
-            state = s;           // silence or noise keeps showing the last good key
-            state.bpm = bpm;
-            state.bpmConfidence = conf;
-            state.bpmStamp = stamp;
-        }
-        else
-            state.level = rms;
-
-        if (tempoRun && tempo.confidence >= tempoMinConfidence)
-        {
-            state.bpm = tempo.bpm;
-            state.bpmConfidence = tempo.confidence;
-            ++state.bpmStamp;
+            state.key = s.key;
+            state.valid = s.valid;
+            state.seconds = s.seconds;
         }
     }
 }

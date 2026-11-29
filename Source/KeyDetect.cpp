@@ -31,13 +31,6 @@ namespace
     constexpr float noteThreshold = 0.25f;
 
     juce::String lastError;
-    std::mutex errorLock;
-
-    void setKeyError (const juce::String& error)
-    {
-        std::lock_guard<std::mutex> lock (errorLock);
-        lastError = error;
-    }
 
    #if JUCE_WINDOWS
     // The ONNX Runtime DLL and the model are inside the exe (resources). The DLL is unpacked next to the settings
@@ -71,7 +64,7 @@ namespace
                 const void* model = nullptr; size_t modelSize = 0;
                 if (! getResource (IDR_ORT_DLL, dll, dllSize) || ! getResource (IDR_MODEL, model, modelSize))
                 {
-                    setKeyError ("нет встроенных ресурсов"_ru);
+                    lastError = "нет встроенных ресурсов"_ru;
                     return;
                 }
 
@@ -84,29 +77,28 @@ namespace
                     juce::TemporaryFile tmp (file);
                     if (! tmp.getFile().replaceWithData (dll, dllSize) || ! tmp.overwriteTargetFileWithTemporary())
                     {
-                        setKeyError ("не удалось распаковать onnxruntime.dll"_ru);
+                        lastError = "не удалось распаковать onnxruntime.dll"_ru;
                         return;
                     }
                 }
 
                 if (LoadLibraryExW (file.getFullPathName().toWideCharPointer(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH) == nullptr)
                 {
-                    setKeyError ("не удалось загрузить onnxruntime.dll, код "_ru + juce::String ((int) GetLastError()));
+                    lastError = "не удалось загрузить onnxruntime.dll, код "_ru + juce::String ((int) GetLastError());
                     return;
                 }
 
                 Ort::InitApi();
                 env = std::make_unique<Ort::Env> (ORT_LOGGING_LEVEL_ERROR, "tc");
                 Ort::SessionOptions opts;
-                opts.SetIntraOpNumThreads (juce::jlimit (1, 4, juce::SystemStats::getNumCpus()));
-                opts.AddConfigEntry ("session.intra_op.allow_spinning", "0");
+                opts.SetIntraOpNumThreads (2);
                 opts.SetGraphOptimizationLevel (GraphOptimizationLevel::ORT_ENABLE_ALL);
                 session = std::make_unique<Ort::Session> (*env, model, modelSize, opts);
                 ok = true;
             }
             catch (const std::exception& e)
             {
-                setKeyError (juce::String::fromUTF8 (e.what()));
+                lastError = juce::String::fromUTF8 (e.what());
             }
         }
     };
@@ -139,7 +131,7 @@ namespace
         }
         catch (const std::exception& e)
         {
-            setKeyError (juce::String::fromUTF8 (e.what()));
+            lastError = juce::String::fromUTF8 (e.what());
             return false;
         }
     }
@@ -221,21 +213,16 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
     for (size_t pos = 0; pos < audio.size(); pos += (size_t) hopLen)
     {
         const size_t have = std::min ((size_t) windowLen, audio.size() - pos);
-        const float* samples = audio.data() + pos;
+        std::copy (audio.begin() + (long) pos, audio.begin() + (long) (pos + have), window.begin());
+        std::fill (window.begin() + (long) have, window.end(), 0.0f);
+
         double energy = 0.0;
-        for (size_t sample = 0; sample < have; ++sample)
-            energy += (double) samples[sample] * samples[sample];
-        if (std::sqrt (energy / (double) have) < 0.0015)
+        for (size_t i = 0; i < have; ++i)
+            energy += (double) window[i] * window[i];
+        if (std::sqrt (energy / (double) have) < 0.0015)   // silence: the network would only invent notes
             continue;
 
-        if (have < (size_t) windowLen)
-        {
-            std::copy_n (samples, have, window.data());
-            std::fill (window.begin() + have, window.end(), 0.0f);
-            samples = window.data();
-        }
-
-        if (! runWindow (n, samples, notes))
+        if (! runWindow (n, window.data(), notes))
             return result;
 
         // the frames at both ends of a window overlap their neighbours: the middle ones are used
@@ -316,6 +303,5 @@ juce::String keyNameFull (int tonic, bool minor)
 
 juce::String keyEngineError()
 {
-    std::lock_guard<std::mutex> lock (errorLock);
     return lastError;
 }

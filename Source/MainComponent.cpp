@@ -1604,6 +1604,7 @@ void MainComponent::showAnalysisSettings()
                          {
                              eng.tempoMode = r - 20;
                              safe->mixSignature = -1;   // the mix tempo is applied once right away
+                             safe->liveBpmAgree = 0;
                          }
                          else if (r == 3)
                              eng.liveKey.reset();
@@ -1650,11 +1651,16 @@ void MainComponent::updateAutoTempo()
     else if (tm == 2)
     {
         const auto live = engine.liveKey.getState();
-        if (live.active && live.bpm > 0.0 && live.bpmStamp != liveBpmStamp)
+        if (! live.active || live.bpm <= 0.0)
+        {
+            liveBpmAgree = 0;
+            return;
+        }
+        if (live.bpmStamp != liveBpmStamp)
         {
             liveBpmStamp = live.bpmStamp;
             // the same value twice in a row: no jumping on a single doubtful reading
-            if (std::abs (live.bpm - liveBpmCandidate) < 0.8)
+            if (liveBpmAgree > 0 && std::abs (live.bpm - liveBpmCandidate) < 0.8)
                 ++liveBpmAgree;
             else
                 liveBpmAgree = 1;

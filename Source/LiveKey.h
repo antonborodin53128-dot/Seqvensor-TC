@@ -34,7 +34,7 @@ public:
     void getChannels (int& left, int& right) const { left = chanL.load(); right = chanR.load(); }
     void push (const float* const* inputs, int numInputs, int numSamples);   // audio thread
     State getState() const;
-    void setWanted (bool key, bool tempo) { wantKey.store (key); wantTempo.store (tempo); notify(); }   // what to analyse
+    void setWanted (bool key, bool tempo);
     void reset();                                        // forget the old music (new song)
     // seconds since the input channel last carried a signal (a huge number if it never did)
     double silenceSeconds() const;
@@ -48,12 +48,12 @@ private:
     std::vector<float> ring;
     std::atomic<long long> written { 0 };
     std::atomic<long long> lastSignal { -1 };           // position (samples written) where the input was last above the noise floor
-    std::atomic<long long> resetAt { 0 };               // samples before this position are not analysed
+    long long resetAt = 0, sourceRevision = 0;           // guarded by stateLock
 
     // analysis thread only: the notes of the whole song so far (since the last reset), slowly forgetting the oldest part,
     // and the key on screen, which changes only when another key wins clearly and twice in a row
     float acc[12] = {};
-    long long analysedTo = 0, seenReset = -1;
+    long long analysedTo = 0, seenRevision = -1;
     double accSeconds = 0.0;
     KeyGuess shown;
     int pendTonic = -1, pendCount = 0;
