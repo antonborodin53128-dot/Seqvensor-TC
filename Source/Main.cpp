@@ -1,11 +1,12 @@
 #include "MainComponent.h"
+#include "FirstBarMark.h"
 #include "Russian.h"
 #include "StoragePaths.h"
 
 class TCApplication : public juce::JUCEApplication
 {
 public:
-    const juce::String getApplicationName() override       { return "TC"; }
+    const juce::String getApplicationName() override       { return JUCE_APPLICATION_NAME_STRING; }
     const juce::String getApplicationVersion() override    { return JUCE_APPLICATION_VERSION_STRING; }
     bool moreThanOneInstanceAllowed() override             { return false; }
 
@@ -41,6 +42,7 @@ public:
             : DocumentWindow (name, juce::Colour (0xff181b1f), DocumentWindow::allButtons)
         {
             setUsingNativeTitleBar (true);
+            setIcon (firstbar::windowIcon());
             setContentOwned (new MainComponent(), true);
             setResizable (true, true);
             setResizeLimits (760, 420, 4000, 3000);

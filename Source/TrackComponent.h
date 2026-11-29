@@ -3,6 +3,7 @@
 #include "Engine.h"
 #include "Timeline.h"
 #include "Style.h"
+#include "FirstBarMark.h"
 
 // Toggle button used for Mute / Record: bright red when on, pale red when off.
 class StateButton : public juce::Button
@@ -56,7 +57,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Copy, Record, Power, Grid, Scissors };
+    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Copy, Record, Power, Grid, Scissors, BrandMenu };
 
     explicit IconButton (Icon i) : juce::Button ({}), icon (i) {}
 
@@ -182,6 +183,9 @@ public:
                 g.fillPath (p);
                 break;
             }
+            case Icon::BrandMenu:
+                firstbar::drawMark (g, r.withSizeKeepingCentre (31.0f, 26.0f));
+                break;
             case Icon::Menu:
                 for (int i = -1; i <= 1; ++i)
                     g.fillRoundedRectangle (c.x - s * 1.3f, c.y + (float) i * s * 0.9f - 1.0f, s * 2.6f, 2.4f, 1.0f);

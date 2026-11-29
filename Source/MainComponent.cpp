@@ -8,6 +8,7 @@
 #include "StoragePaths.h"
 #include "TempoDetect.h"
 #include "Builtin.h"
+#include "FirstBarDefaults.h"
 #include "QrCode.h"
 
 // ---------------------------------------------------------------- plugin window
@@ -21,6 +22,33 @@ namespace
         // The plug-in path may change after an update. The format and class ID stay the same.
         const auto id = description.pluginFormatName + "|" + juce::String (description.uniqueId);
         return data.getChildFile ("PluginPresets").getChildFile (juce::String::toHexString (id.hashCode64()) + ".xml");
+    }
+
+    void installBuiltinDefaults (const juce::File& directory)
+    {
+        const auto xml = juce::XmlDocument::parse (juce::String::fromUTF8 (
+            FirstBarDefaults::DefaultPresets_xml, FirstBarDefaults::DefaultPresets_xmlSize));
+        if (xml == nullptr || ! xml->hasTagName ("FIRST_BAR_DEFAULTS"))
+            return;
+
+        const auto folder = directory.getChildFile ("PluginPresets");
+        if (! folder.createDirectory().wasOk())
+            return;
+
+        for (const auto& description : BuiltinFormat::allDescriptions())
+        {
+            const auto target = presetFile (directory, description);
+            if (target.exists())
+                continue;
+            if (const auto* saved = xml->getChildByAttribute ("plugin", description.fileOrIdentifier))
+            {
+                juce::XmlElement defaults ("TC_PRESETS");
+                auto* preset = defaults.createNewChildElement ("PRESET");
+                preset->setAttribute ("name", defaultPresetId);
+                preset->addTextElement (saved->getAllSubText());
+                target.replaceWithText (defaults.toString());
+            }
+        }
     }
 
     std::unique_ptr<juce::XmlElement> readPresets (const juce::File& file)
@@ -341,11 +369,13 @@ MainComponent::MainComponent()
     pluginScanProps = std::make_unique<juce::PropertiesFile> (engine.getDataDirectory().getChildFile ("TC.settings"), opts);
 
     engine.initialise();
+    installBuiltinDefaults (engine.getDataDirectory());
     engine.onTracksChanged = [this] { rebuildTracks(); };
     engine.onAudioNotice = [safe = juce::Component::SafePointer<MainComponent> (this)] (const juce::String& m) { if (safe != nullptr) safe->say (m); };
     engine.deviceManager.addChangeListener (this);
     engine.knownPlugins.addChangeListener (this);
 
+    menuButton.setTitle ("Настройки"_ru);
     menuButton.setTooltip ("Меню: драйвер, плагины, настройки"_ru);
     menuButton.onClick = [this] { showMainMenu(); };
     addAndMakeVisible (menuButton);
@@ -564,37 +594,46 @@ void MainComponent::resized()
     cpuLabel.setBounds (rowA.removeFromRight (110));
 
     // tempo, key, gear and the big transport buttons, centred in the whole window
-    const int groupW = 170 + 8 + 56 + 8 + 44 + 4 + 62 + 12 + 34 + 2 + 124 + 2 + 34 + 8 + 44 + 30 + 72 + 6 + 64 + 6 + 64;
-    auto group = juce::Rectangle<int> (groupW, rowA.getHeight()).withCentre ({ getWidth() / 2, rowA.getCentreY() });
+    const int groupW = 170 + 8 + 56 + 8 + 44 + 4 + 62 + 20 + 34 + 2 + 124 + 2 + 34 + 8 + 44 + 30 + 72 + 6 + 64 + 6 + 64;
+    const int width = juce::jmin (groupW, rowA.getWidth());
+    const int x = juce::jlimit (rowA.getX(), rowA.getRight() - width, (getWidth() - width) / 2);
+    auto group = rowA.withX (x).withWidth (width);
     const auto groupBox = group;
-    bpmSlider.setBounds (group.removeFromLeft (170));
-    group.removeFromLeft (8);
-    tapButton.setBounds (group.removeFromLeft (56));
-    group.removeFromLeft (8);
-    recordButton.setBounds (group.removeFromLeft (44));
-    group.removeFromLeft (4);
-    recTimeLabel.setBounds (group.removeFromLeft (62));
-    group.removeFromLeft (20);
-    keyDown.setBounds (group.removeFromLeft (34));
-    group.removeFromLeft (2);
-    keyLabel.setBounds (group.removeFromLeft (124));
-    group.removeFromLeft (2);
-    keyUp.setBounds (group.removeFromLeft (34));
-    group.removeFromLeft (8);
-    analysisButton.setBounds (group.removeFromLeft (44));
-    group.removeFromLeft (30);
-    playAllButton.setBounds (group.removeFromLeft (72));
-    group.removeFromLeft (6);
-    pauseAllButton.setBounds (group.removeFromLeft (64));
-    group.removeFromLeft (6);
-    stopAllButton.setBounds (group.removeFromLeft (64));
+    int consumed = 0;
+    const auto take = [&] (int nominalWidth)
+    {
+        const int left = consumed * width / groupW;
+        consumed += nominalWidth;
+        return group.removeFromLeft (consumed * width / groupW - left);
+    };
+    bpmSlider.setBounds (take (170));
+    take (8);
+    tapButton.setBounds (take (56));
+    take (8);
+    recordButton.setBounds (take (44));
+    take (4);
+    recTimeLabel.setBounds (take (62));
+    take (20);
+    keyDown.setBounds (take (34));
+    take (2);
+    keyLabel.setBounds (take (124));
+    take (2);
+    keyUp.setBounds (take (34));
+    take (8);
+    analysisButton.setBounds (take (44));
+    take (30);
+    playAllButton.setBounds (take (72));
+    take (6);
+    pauseAllButton.setBounds (take (64));
+    take (6);
+    stopAllButton.setBounds (take (64));
 
     // elapsed / remaining time: free space between the transport and the CPU readout
     {
         const int x = groupBox.getRight() + 24;
         const int room = cpuLabel.getX() - 12 - x;
         timeReadout.setVisible (room >= 150);
-        timeReadout.setBounds (x, rowA.getY(), juce::jmin (room, 230), rowA.getHeight());
+        timeReadout.setBounds (x, rowA.getY(), juce::jlimit (0, 230, room), rowA.getHeight());
     }
 
     playerBar.setBounds (area.removeFromTop (playerBar.getPreferredHeight()));

@@ -193,7 +193,7 @@ private:
     juce::TooltipWindow tooltipWindow { this, 600 };
 
     // top bar
-    IconButton menuButton { IconButton::Icon::Menu };
+    IconButton menuButton { IconButton::Icon::BrandMenu };
     TempoControl bpmSlider;
     juce::TextButton tapButton { "TAP" };
     bool liveKeyReset = false;                                 // the live key was dropped after silence (until the next signal)

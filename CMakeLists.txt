@@ -68,9 +68,18 @@ if(WIN32)
 endif()
 
 juce_add_gui_app(TC
-    PRODUCT_NAME "TC"
+    PRODUCT_NAME "First Bar"
     COMPANY_NAME "TC"
+    ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon.png"
+    ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon-small.png"
     VERSION ${PROJECT_VERSION})
+set_target_properties(TC PROPERTIES OUTPUT_NAME "TC")
+
+juce_add_binary_data(first_bar_defaults
+    HEADER_NAME FirstBarDefaults.h
+    NAMESPACE FirstBarDefaults
+    SOURCES Resources/DefaultPresets.xml)
+target_link_libraries(TC PRIVATE first_bar_defaults)
 
 target_sources(TC PRIVATE
     Source/Main.cpp
@@ -99,7 +108,7 @@ if(WIN32)
 endif()
 
 target_compile_definitions(TC PRIVATE
-    JUCE_APPLICATION_NAME_STRING="TC"
+    JUCE_APPLICATION_NAME_STRING="First Bar"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0
     JUCE_USE_CURL=0
