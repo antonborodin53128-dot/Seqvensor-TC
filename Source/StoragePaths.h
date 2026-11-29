@@ -81,29 +81,33 @@ namespace tcstorage
             staged.add (temporary);
         }
 
+        juce::Array<juce::File> projects;
         for (auto tree : { "Projects", "Sequences" })
-            for (const auto& file : stage.getChildFile (tree).findChildFiles (juce::File::findFiles, true, "*.xml"))
-                if (auto xml = juce::XmlDocument::parse (file); xml != nullptr && xml->hasTagName ("TC_PROJECT"))
-                {
-                    bool changed = false;
-                    for (auto* track : xml->getChildWithTagNameIterator ("TRACK"))
-                        for (auto* clip : track->getChildWithTagNameIterator ("CLIP"))
-                        {
-                            const auto path = clip->getStringAttribute ("file");
-                            if (! juce::File::isAbsolutePath (path))
-                                continue;
-                            const juce::File oldAudio (path);
-                            if (! oldAudio.isAChildOf (source))
-                                continue;
-                            const auto relative = oldAudio.getRelativePathFrom (source);
-                            if (! stage.getChildFile (relative).existsAsFile())
-                                continue;
-                            clip->setAttribute ("file", destination.getChildFile (relative).getFullPathName());
-                            changed = true;
-                        }
-                    if (changed && ! file.replaceWithText (xml->toString()))
-                        return fail ("Не удалось обновить ссылки на аудио."_ru);
-                }
+            projects.addArray (stage.getChildFile (tree).findChildFiles (juce::File::findFiles, true, "*.xml"));
+        if (auto legacy = stage.getChildFile ("project.xml"); legacy.existsAsFile())
+            projects.add (legacy);
+        for (const auto& file : projects)
+            if (auto xml = juce::XmlDocument::parse (file); xml != nullptr && xml->hasTagName ("TC_PROJECT"))
+            {
+                bool changed = false;
+                for (auto* track : xml->getChildWithTagNameIterator ("TRACK"))
+                    for (auto* clip : track->getChildWithTagNameIterator ("CLIP"))
+                    {
+                        const auto path = clip->getStringAttribute ("file");
+                        if (! juce::File::isAbsolutePath (path))
+                            continue;
+                        const juce::File oldAudio (path);
+                        if (! oldAudio.isAChildOf (source))
+                            continue;
+                        const auto relative = oldAudio.getRelativePathFrom (source);
+                        if (! stage.getChildFile (relative).existsAsFile())
+                            continue;
+                        clip->setAttribute ("file", destination.getChildFile (relative).getFullPathName());
+                        changed = true;
+                    }
+                if (changed && ! file.replaceWithText (xml->toString()))
+                    return fail ("Не удалось обновить ссылки на аудио."_ru);
+            }
 
         for (const auto& file : staged)
         {
@@ -135,7 +139,12 @@ namespace tcstorage
         if (juce::File::isAbsolutePath (currentPath))
             active = juce::File (currentPath);
         if (! ensureStructure (active))
-            return "Папка данных TC недоступна: "_ru + active.getFullPathName();
+        {
+            const auto unavailable = active.getFullPathName();
+            active = bootstrap;
+            ensureStructure (active);
+            return "Папка данных TC недоступна: "_ru + unavailable + "\nВременно открыта исходная папка: "_ru + active.getFullPathName();
+        }
 
         if (! juce::File::isAbsolutePath (pendingPath))
             return {};
