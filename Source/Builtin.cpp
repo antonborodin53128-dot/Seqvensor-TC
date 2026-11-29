@@ -667,43 +667,14 @@ namespace
             if (mode == 0 || mode == 2)
                 drawSpectrum (g, postTrace.shown, juce::Colours::transparentBlack, text.withAlpha (0.5f), false);
 
-            // curves
-            const int steps = juce::jmax (2, (int) gr.getWidth() / 2);
-            std::vector<float> total ((size_t) steps + 1, 0.0f);
-            for (int i = 0; i < kBands; ++i)
-                if (eq.bands[(size_t) i].on->get())
-                    for (int s = 0; s <= steps; ++s)
-                        total[(size_t) s] += bandDb (i, xToFreq (gr.getX() + gr.getWidth() * (float) s / (float) steps));
-
-            if (selected >= 0 && eq.bands[(size_t) selected].on->get())
-            {
-                juce::Path sp;
-                const float y0 = dbToY (0.0f);
-                sp.startNewSubPath (gr.getX(), y0);
-                for (int s = 0; s <= steps; ++s)
-                    sp.lineTo (gr.getX() + gr.getWidth() * (float) s / (float) steps,
-                               dbToY (bandDb (selected, xToFreq (gr.getX() + gr.getWidth() * (float) s / (float) steps))));
-                sp.lineTo (gr.getRight(), y0);
-                sp.closeSubPath();
-                g.setColour (accent.withAlpha (0.2f));
-                g.fillPath (sp);
-            }
-
-            juce::Path curve, fill;
-            for (int s = 0; s <= steps; ++s)
-            {
-                const float x = gr.getX() + gr.getWidth() * (float) s / (float) steps;
-                const float y = dbToY (juce::jlimit (-range * 1.2f, range * 1.2f, total[(size_t) s]));
-                if (s == 0) curve.startNewSubPath (x, y); else curve.lineTo (x, y);
-            }
-            fill = curve;
-            fill.lineTo (gr.getRight(), dbToY (0.0f));
-            fill.lineTo (gr.getX(), dbToY (0.0f));
-            fill.closeSubPath();
+            updateResponse();
+            g.setColour (accent.withAlpha (0.2f));
+            g.fillPath (selectedFill);
             g.setColour (accent.withAlpha (0.1f));
-            g.fillPath (fill);
+            g.fillPath (responseFill);
             g.setColour (accent);
-            g.strokePath (curve, juce::PathStrokeType (2.5f));
+            g.strokePath (responseLine, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved,
+                                                            juce::PathStrokeType::rounded));
 
             // nodes
             for (int i = 0; i < kBands; ++i)
@@ -936,17 +907,77 @@ namespace
             return best;
         }
 
-        float bandDb (int i, float f) const
+        void updateResponse()
         {
-            auto& b = eq.bands[(size_t) i];
-            Coef c[4];
-            const int n = designBand (b.type->getIndex(), eq.getRate() > 0 ? eq.getRate() : 48000.0, b.freq->get(), b.gain->get(), b.q->get(), b.slope->getIndex(), c);
-            const double sr = eq.getRate() > 0 ? eq.getRate() : 48000.0;
-            const float w = 2.0f * pi * f / (float) sr;
-            float db = 0.0f;
-            for (int k = 0; k < n; ++k)
-                db += sectionDb (c[k], juce::jmin (w, pi * 0.999f));
-            return db;
+            std::array<std::array<float, 6>, kBands> values {};
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                const auto& band = eq.bands[i];
+                values[i] = { (float) band.on->get(), (float) band.type->getIndex(), band.freq->get(),
+                              band.gain->get(), band.q->get(), (float) band.slope->getIndex() };
+            }
+            const double sr = eq.getRate() > 0.0 ? eq.getRate() : 48000.0;
+            const float range = currentRange();
+            if (values == responseValues && graph == responseBounds && sr == responseRate
+                && selected == responseSelection && range == responseRange)
+                return;
+            responseValues = values;
+            responseBounds = graph;
+            responseRate = sr;
+            responseSelection = selected;
+            responseRange = range;
+            std::array<std::array<Coef, 4>, kBands> coefficients {};
+            std::array<int, kBands> sections {};
+            for (size_t i = 0; i < values.size(); ++i)
+            {
+                const auto& v = values[i];
+                if (v[0] != 0.0f)
+                    sections[i] = designBand ((int) v[1], sr, v[2], v[3], v[4], (int) v[5], coefficients[i].data());
+            }
+
+            responseLine.clear();
+            selectedFill.clear();
+            const bool hasSelected = selected >= 0 && sections[(size_t) selected] > 0;
+            const int steps = juce::jmax (2, (int) std::ceil (graph.getWidth()));
+            juce::Point<float> lastTotal, lastSelected;
+            const auto append = [] (juce::Path& path, juce::Point<float>& last, juce::Point<float> next, bool first)
+            {
+                if (first)
+                    path.startNewSubPath (next);
+                else
+                    path.quadraticTo (last, (last + next) * 0.5f);
+                last = next;
+            };
+            for (int sample = 0; sample <= steps; ++sample)
+            {
+                const float x = graph.getX() + graph.getWidth() * (float) sample / (float) steps;
+                const float w = juce::jmin (2.0f * pi * xToFreq (x) / (float) sr, pi * 0.999f);
+                float sum = 0.0f;
+                for (size_t i = 0; i < values.size(); ++i)
+                {
+                    float db = 0.0f;
+                    for (int k = 0; k < sections[i]; ++k)
+                        db += sectionDb (coefficients[i][(size_t) k], w);
+                    sum += db;
+                    if (hasSelected && (int) i == selected)
+                        append (selectedFill, lastSelected, { x, dbToY (db) }, sample == 0);
+                }
+                append (responseLine, lastTotal, { x, dbToY (juce::jlimit (-range * 1.2f, range * 1.2f, sum)) }, sample == 0);
+            }
+            responseLine.lineTo (lastTotal);
+            responseFill = responseLine;
+            const auto close = [this] (juce::Path& path)
+            {
+                path.lineTo (graph.getRight(), dbToY (0.0f));
+                path.lineTo (graph.getX(), dbToY (0.0f));
+                path.closeSubPath();
+            };
+            close (responseFill);
+            if (hasSelected)
+            {
+                selectedFill.lineTo (lastSelected);
+                close (selectedFill);
+            }
         }
 
         void removeBand (int i)
@@ -1163,6 +1194,12 @@ namespace
         Fft fft;
         AnalyzerTrace preTrace, postTrace;
         double lastFrame = 0.0, lastFft = 0.0;
+        std::array<std::array<float, 6>, kBands> responseValues {};
+        juce::Rectangle<float> responseBounds;
+        juce::Path responseLine, responseFill, selectedFill;
+        double responseRate = 0.0;
+        float responseRange = 0.0f;
+        int responseSelection = -1;
     };
 
     juce::AudioProcessorEditor* EqPlugin::createEditor() { return new EqEditor (*this); }
@@ -2476,7 +2513,6 @@ namespace
             for (auto* p : getParameters())
                 p->addListener (this);
 
-            guitarName = "Гитарист 1"_ru;
             {
                 const juce::ScopedLock sl (ampRegistryLock());
                 ampRegistry().push_back (this);
@@ -2507,8 +2543,8 @@ namespace
         juce::String getSceneName (int i) const { return sceneName[juce::jlimit (0, kScenes - 1, i)]; }
         void setSceneName (int i, const juce::String& n) { sceneName[juce::jlimit (0, kScenes - 1, i)] = n.trim().isEmpty() ? juce::String (i + 1) : n.trim(); }
         int guitaristSlot() const { return guitarist->getIndex(); }
-        juce::String guitaristName() const { return guitarName; }
-        void setGuitaristName (const juce::String& n) { guitarName = n.trim().isEmpty() ? juce::String ("Guitarist") : n.trim(); }
+        static juce::String guitaristLabel (int slot) { return "Гитарист "_ru + juce::String (slot + 1); }
+        juce::String guitaristName() const { return guitaristLabel (guitaristSlot()); }
 
         void getStateInformation (juce::MemoryBlock& dest) override
         {
@@ -2516,7 +2552,6 @@ namespace
             for (auto* p : getParameters())
                 if (auto* pp = dynamic_cast<juce::AudioProcessorParameterWithID*> (p))
                     xml.setAttribute (pp->paramID, (double) pp->getValue());
-            xml.setAttribute ("guitarName", guitarName);
             auto* sc = xml.createNewChildElement ("SCENES");
             for (int i = 0; i < kScenes; ++i)
             {
@@ -2536,8 +2571,6 @@ namespace
             if (xml == nullptr)
                 return;
             loadingState = true;
-            if (xml->hasAttribute ("guitarName"))
-                guitarName = xml->getStringAttribute ("guitarName");
             bool haveScenes = false;
             if (auto* sc = xml->getChildByName ("SCENES"))
             {
@@ -2774,7 +2807,6 @@ namespace
         std::vector<int> sceneIndex;
         std::vector<float> sceneVal[kScenes];
         juce::String sceneName[kScenes];
-        juce::String guitarName;
         float duckGain = 1.0f;
         int sceneParamCount = 0, active = 0, duckPhase = 0, aModel = 0, aCab = 0;
         bool aLoop = false, haveApplied = false, firstBlock = true;
@@ -3122,22 +3154,21 @@ namespace
         {
             juce::PopupMenu m;
             for (int i = 0; i < 4; ++i)
-                m.addItem (i + 1, "Guitarist slot " + juce::String (i + 1) + " (phone tab)", true, plug.guitaristSlot() == i);
-            m.addSeparator();
-            m.addItem (10, "Rename...");
-            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&guitarBtn), [this] (int r)
+                m.addItem (i + 1, AmpPlugin::guitaristLabel (i), true, plug.guitaristSlot() == i);
+            juce::Component::SafePointer<AmpEditor> safe (this);
+            m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&guitarBtn), [safe] (int chosen)
             {
-                if (r >= 1 && r <= 4)
-                    setChoice (*plug.guitarist, r - 1);
-                else if (r == 10)
-                    askName ("Guitarist", plug.guitaristName(), [this] (const juce::String& t) { plug.setGuitaristName (t); refresh(); });
-                refresh();
+                if (safe != nullptr && chosen >= 1 && chosen <= 4)
+                {
+                    setChoice (*safe->plug.guitarist, chosen - 1);
+                    safe->refresh();
+                }
             });
         }
 
         void refresh()
         {
-            guitarBtn.setButtonText (plug.guitaristName() + "  [" + juce::String (plug.guitaristSlot() + 1) + "]");
+            guitarBtn.setButtonText (plug.guitaristName());
             guitarBtn.setTooltip ("Which guitarist plays through this amp. On the phone he picks his tab and switches his four scenes.");
             for (int i = 0; i < AmpPlugin::kScenes; ++i)
             {
