@@ -18,10 +18,58 @@ namespace tcdynamics
         return (float) std::exp (-1000.0 / (rate * timeMs));
     }
 
-    inline float gateReduction (float level, float threshold, float range, float ratio)
+    inline float gateReduction (float level, float threshold, float range, float ratio, float knee = 0.0f)
     {
-        return std::max (range, -std::max (0.0f, threshold - level) * (ratio - 1.0f));
+        const float below = std::max (0.0f, threshold - level);
+        const float distance = below < knee ? below * below / (2.0f * knee) : below - knee * 0.5f;
+        return std::max (range, -distance * (ratio - 1.0f));
     }
+
+    struct Gate
+    {
+        void reset (float range) { *this = {}; gain = gainForDb (range); }
+
+        void configure (double rate, float threshold, float range, float ratio, float knee,
+                        double attackMs, double holdMs, double releaseMs)
+        {
+            thresholdDb = threshold;
+            rangeDb = range;
+            expansion = ratio;
+            kneeDb = knee;
+            attack = smoothing (rate, attackMs);
+            release = smoothing (rate, releaseMs);
+            detectorRelease = smoothing (rate, 12.0);
+            holdLength = (int) (rate * holdMs * 0.001);
+        }
+
+        void process (float level)
+        {
+            detector = std::max (level, detector * detectorRelease);
+            const float db = levelDb (detector);
+            if (db >= thresholdDb)
+            {
+                open = true;
+                holdRemaining = holdLength;
+            }
+            else if (holdRemaining > 0)
+                --holdRemaining;
+            else if (db < thresholdDb - std::min (3.0f, kneeDb * 0.5f))
+                open = false;
+            // Once hold has expired, soften around the threshold even if hysteresis keeps the gate open.
+            const float depth = holdRemaining > 0 ? 0.0f : gateReduction (db, thresholdDb, rangeDb, expansion, kneeDb);
+            const float target = gainForDb (depth);
+            const float coefficient = target > gain ? attack : release;
+            gain = target + coefficient * (gain - target);
+        }
+
+        float gain = 1.0f, detector = 0.0f;
+        bool open = false;
+
+    private:
+        float thresholdDb = -45.0f, rangeDb = -100.0f, expansion = 10.0f, kneeDb = 6.0f;
+        float attack = 0.0f, release = 0.0f, detectorRelease = 0.0f;
+        int holdLength = 0, holdRemaining = 0;
+    };
 
     inline void accumulatePeak (std::atomic<float>& meter, float peak)
     {

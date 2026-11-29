@@ -593,7 +593,7 @@ namespace
 
             refreshButtons();
             select (-1);
-            startTimerHz (30);
+            startTimerHz (60);
         }
 
         ~EqEditor() override { stopTimer(); }
@@ -663,9 +663,9 @@ namespace
             // analyser
             const int mode = eq.analyzerMode.load();
             if (mode == 0 || mode == 1)
-                drawSpectrum (g, preDb, accent.withAlpha (0.22f), accent.withAlpha (0.55f), true);
+                drawSpectrum (g, preTrace.shown, accent.withAlpha (0.22f), accent.withAlpha (0.55f), true);
             if (mode == 0 || mode == 2)
-                drawSpectrum (g, postDb, juce::Colours::transparentBlack, text.withAlpha (0.5f), false);
+                drawSpectrum (g, postTrace.shown, juce::Colours::transparentBlack, text.withAlpha (0.5f), false);
 
             // curves
             const int steps = juce::jmax (2, (int) gr.getWidth() / 2);
@@ -1016,7 +1016,8 @@ namespace
             const float binHz = (float) sr / (float) Fft::N;
             juce::Path p;
             bool started = false;
-            float prevBin = graphMinHz / binHz, lastX = graph.getX();
+            float prevBin = graphMinHz / binHz;
+            juce::Point<float> last;
             const int steps = juce::jmax (1, (int) std::ceil (graph.getWidth() / 2.0f));
             for (int i = 0; i <= steps; ++i)
             {
@@ -1036,18 +1037,25 @@ namespace
                     v = db[(size_t) k] * (1.0f - fr) + db[(size_t) k + 1] * fr;
                 }
                 prevBin = bin;
-                lastX = x;
                 const float tilt = 4.5f * std::log2 (f / 1000.0f);   // pink-noise slope compensation
                 const float y = specToY (juce::jlimit (-100.0f, 0.0f, v + tilt));
-                if (! started) { p.startNewSubPath (x, y); started = true; }
-                else p.lineTo (x, y);
+                const juce::Point<float> next { x, y };
+                if (! started)
+                {
+                    p.startNewSubPath (next);
+                    started = true;
+                }
+                else
+                    p.quadraticTo (last, (last + next) * 0.5f);
+                last = next;
             }
             if (! started)
                 return;
+            p.lineTo (last);
             if (filled)
             {
                 juce::Path f2 = p;
-                f2.lineTo (lastX, graph.getBottom());
+                f2.lineTo (last.x, graph.getBottom());
                 f2.lineTo (graph.getX(), graph.getBottom());
                 f2.closeSubPath();
                 g.setColour (fillColour);
@@ -1057,40 +1065,71 @@ namespace
             g.strokePath (p, juce::PathStrokeType (1.2f));
         }
 
-        void updateSpectrum (SampleFifo& fifo, std::vector<float>& ring, std::vector<float>& db)
+        struct AnalyzerTrace
         {
-            float tmp[4096];
-            const int got = fifo.pull (tmp, 4096);
+            std::vector<float> ring = std::vector<float> (Fft::N, 0.0f);
+            std::vector<float> target = std::vector<float> (Fft::N / 2, -120.0f);
+            std::vector<float> shown = target;
+            double lastInput = 0.0;
+            bool needsAnalysis = false;
+        };
+
+        void updateSpectrum (SampleFifo& fifo, AnalyzerTrace& trace, double now, bool measure, float rise, float fall)
+        {
+            float samples[Fft::N];
+            const int got = fifo.pull (samples, Fft::N);
             if (got > 0)
             {
-                if (got >= Fft::N)
-                    std::copy (tmp + got - Fft::N, tmp + got, ring.begin());
-                else
+                std::move (trace.ring.begin() + got, trace.ring.end(), trace.ring.begin());
+                std::copy_n (samples, got, trace.ring.end() - got);
+                trace.lastInput = now;
+                trace.needsAnalysis = true;
+            }
+            if (now - trace.lastInput > 120.0)
+            {
+                std::fill (trace.target.begin(), trace.target.end(), -120.0f);
+                if (trace.needsAnalysis || trace.lastInput > 0.0)
                 {
-                    std::copy (ring.begin() + got, ring.end(), ring.begin());
-                    std::copy (tmp, tmp + got, ring.end() - got);
+                    std::fill (trace.ring.begin(), trace.ring.end(), 0.0f);
+                    trace.lastInput = 0.0;
+                    trace.needsAnalysis = false;
                 }
             }
-            std::vector<float> now ((size_t) Fft::N / 2);
-            fft.run (ring.data(), now.data());
-            if (db.size() != now.size())
-                db.assign (now.size(), -120.0f);
-            for (size_t i = 0; i < now.size(); ++i)
-                db[i] = now[i] > db[i] ? now[i] : db[i] * 0.85f + now[i] * 0.15f - 0.4f;   // fast attack, slow fall
+            else if (measure && trace.needsAnalysis)
+            {
+                fft.run (trace.ring.data(), trace.target.data());
+                trace.needsAnalysis = false;
+            }
+
+            for (size_t i = 0; i < trace.shown.size(); ++i)
+            {
+                const float target = std::max (-120.0f, trace.target[i]);
+                auto& value = trace.shown[i];
+                value += (target - value) * (target > value ? rise : fall);
+            }
         }
 
         void timerCallback() override
         {
-            if (eq.analyzerMode.load() != 3)
+            const auto now = juce::Time::getMillisecondCounterHiRes();
+            const auto elapsed = lastFrame > 0.0 ? juce::jlimit (1.0, 100.0, now - lastFrame) : 1000.0 / 60.0;
+            lastFrame = now;
+            const int mode = eq.analyzerMode.load();
+            if (mode != 3)
             {
-                updateSpectrum (eq.pre, preRing, preDb);
-                updateSpectrum (eq.post, postRing, postDb);
+                const bool measure = now - lastFft >= 31.0;
+                if (measure)
+                    lastFft = now;
+                const auto rise = (float) -std::expm1 (-elapsed / 38.0);
+                const auto fall = (float) -std::expm1 (-elapsed / 180.0);
+                updateSpectrum (eq.pre, preTrace, now, measure && mode != 2, rise, fall);
+                updateSpectrum (eq.post, postTrace, now, measure && mode != 1, rise, fall);
             }
             else
             {
-                float tmp[4096];
-                while (eq.pre.pull (tmp, 4096) > 0) {}
-                while (eq.post.pull (tmp, 4096) > 0) {}
+                float discarded[Fft::N];
+                eq.pre.pull (discarded, Fft::N);
+                eq.post.pull (discarded, Fft::N);
             }
             if (selected >= 0)
             {
@@ -1122,8 +1161,8 @@ namespace
         std::unique_ptr<juce::SliderParameterAttachment> freqAtt, gainAtt, qAtt, outAtt;
 
         Fft fft;
-        std::vector<float> preRing = std::vector<float> ((size_t) Fft::N, 0.0f), postRing = std::vector<float> ((size_t) Fft::N, 0.0f);
-        std::vector<float> preDb, postDb;
+        AnalyzerTrace preTrace, postTrace;
+        double lastFrame = 0.0, lastFft = 0.0;
     };
 
     juce::AudioProcessorEditor* EqPlugin::createEditor() { return new EqEditor (*this); }
@@ -1150,7 +1189,7 @@ namespace
             sync = new juce::AudioParameterChoice (juce::ParameterID { "sy", 1 }, "Sync", juce::StringArray { "MS", "BPM", "HOST" }, 0);
             juce::AudioProcessor::addParameter (sync);
             bpm = addLinear ("bp", "BPM", 20.0f, 300.0f, 120.0f);
-            output = addLinear ("ou", "Output", -18.0f, 18.0f, 0.0f);
+            output = addLinear ("ou", "Output", -18.0f, 48.0f, 0.0f);
             mix = addLinear ("mx", "Mix", 0.0f, 100.0f, 100.0f);
             limiter = new juce::AudioParameterBool (juce::ParameterID { "li", 1 }, "Limiter", false);
             juce::AudioProcessor::addParameter (limiter);
@@ -1158,6 +1197,32 @@ namespace
             juce::AudioProcessor::addParameter (meter);
             autoRelease = new juce::AudioParameterBool (juce::ParameterID { "ar", 1 }, "Auto Release", true);
             juce::AudioProcessor::addParameter (autoRelease);
+        }
+
+        void getStateInformation (juce::MemoryBlock& dest) override
+        {
+            BuiltinBase::getStateInformation (dest);
+            if (auto xml = getXmlFromBinary (dest.getData(), (int) dest.getSize()))
+            {
+                xml->setAttribute ("outputRangeVersion", 2);
+                copyXmlToBinary (*xml, dest);
+            }
+        }
+
+        void setStateInformation (const void* data, int size) override
+        {
+            if (auto xml = getXmlFromBinary (data, size);
+                xml != nullptr && xml->getIntAttribute ("outputRangeVersion") < 2 && xml->hasAttribute ("ou"))
+            {
+                const auto oldValue = (float) xml->getDoubleAttribute ("ou");
+                const auto oldDb = juce::jmap (juce::jlimit (0.0f, 1.0f, oldValue), -18.0f, 18.0f);
+                xml->setAttribute ("ou", (double) output->convertTo0to1 (oldDb));
+                juce::MemoryBlock migrated;
+                copyXmlToBinary (*xml, migrated);
+                BuiltinBase::setStateInformation (migrated.getData(), (int) migrated.getSize());
+                return;
+            }
+            BuiltinBase::setStateInformation (data, size);
         }
 
         void processBlock (juce::AudioBuffer<float>& buf, juce::MidiBuffer&) override
@@ -1498,9 +1563,8 @@ namespace
     class GatePlugin : public BuiltinBase
     {
     public:
-        static constexpr float kHysteresis = 4.0f;   // dB between opening and closing, fixed: it only keeps the tail of a note from chattering
 
-        GatePlugin() : BuiltinBase ("gate", "Gate", "Noise gate (zero latency)")
+        GatePlugin() : BuiltinBase ("gate", "Gate", "Clean downward expander and gate (zero latency)")
         {
             thresh = addLinear ("th", "Threshold", -80.0f, 0.0f, -45.0f);
             range = addLinear ("rg", "Range", -100.0f, 0.0f, -100.0f);
@@ -1510,6 +1574,7 @@ namespace
             lowCut = addFloat ("lc", "Low Cut", 20.0f, 2000.0f, 20.0f, 0.1f);
             highCut = addFloat ("hc", "High Cut", 500.0f, 20000.0f, 20000.0f, 0.3f);
             ratio = addFloat ("ra", "Ratio", 1.5f, 100.0f, 10.0f, 0.1f);
+            knee = addLinear ("kn", "Knee", 0.0f, 24.0f, 6.0f);
         }
 
         void processBlock (juce::AudioBuffer<float>& buf, juce::MidiBuffer&) override
@@ -1519,10 +1584,8 @@ namespace
             if (nch == 0)
                 return;
 
-            const float th = thresh->get(), hy = kHysteresis, rangeDb = range->get(), ratioValue = ratio->get();
-            const int holdSamples = (int) (sr * 0.001 * hold->get());
-            const float atkC = std::exp (-1.0f / (float) (sr * 0.001 * attack->get()));
-            const float relC = std::exp (-1.0f / (float) (sr * 0.001 * release->get()));
+            gate.configure (sr, thresh->get(), range->get(), ratio->get(), knee->get(),
+                            attack->get(), hold->get(), release->get());
 
             if (lastLc != lowCut->get() || lastHc != highCut->get())
             {
@@ -1547,57 +1610,35 @@ namespace
                     dl = lp.process (0, hp.process (0, l));
                     dr = d1 ? lp.process (1, hp.process (1, r)) : dl;
                 }
-                const float detectorLevel = std::max (std::abs (dl), std::abs (dr));
-                detectorPeak = std::max (detectorPeak, detectorLevel);
-                const float lvlDb = tcdynamics::levelDb (detectorLevel);
-
-                if (lvlDb > th)
-                {
-                    open = true;
-                    holdLeft = holdSamples;
-                }
-                else if (lvlDb < th - hy)
-                {
-                    if (holdLeft > 0)
-                        --holdLeft;
-                    else
-                        open = false;
-                }
-                else if (open)
-                    holdLeft = juce::jmax (holdLeft, 0);
-
-                // below the threshold the gate expands downwards with the ratio, but never deeper than Range
-                const float target = open ? 1.0f : tcdynamics::gainForDb (tcdynamics::gateReduction (lvlDb, th, rangeDb, ratioValue));
-                const float c = target > gain ? atkC : relC;
-                gain = target + c * (gain - target);
-
-                d0[i] = l * gain;
-                if (d1) d1[i] = r * gain;
+                gate.process (std::max (std::abs (dl), std::abs (dr)));
+                detectorPeak = std::max (detectorPeak, gate.detector);
+                d0[i] = l * gate.gain;
+                if (d1) d1[i] = r * gate.gain;
             }
 
             tcdynamics::accumulatePeak (keyLevel, detectorPeak);
-            reduction.store (tcdynamics::levelDb (gain));
-            isOpen.store (open);
+            reduction.store (tcdynamics::levelDb (gate.gain));
+            isOpen.store (gate.open);
         }
 
         juce::AudioProcessorEditor* createEditor() override;
 
-        juce::AudioParameterFloat *thresh, *range, *attack, *hold, *release, *lowCut, *highCut, *ratio;
+        juce::AudioParameterFloat *thresh, *range, *attack, *hold, *release, *lowCut, *highCut, *ratio, *knee;
         std::atomic<float> keyLevel { 0.0f }, reduction { 0.0f };
         std::atomic<bool> isOpen { false };
 
     protected:
         void prepare() override
         {
-            gain = 1.0f; open = false; holdLeft = 0; lastLc = lastHc = -1.0f;
+            gate.reset (range->get());
+            lastLc = lastHc = -1.0f;
             hp.reset(); lp.reset();
         }
 
     private:
         Biquad hp, lp;
-        float gain = 1.0f, lastLc = -1.0f, lastHc = -1.0f;
-        bool open = false;
-        int holdLeft = 0;
+        tcdynamics::Gate gate;
+        float lastLc = -1.0f, lastHc = -1.0f;
     };
 
     class GateEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -1612,6 +1653,7 @@ namespace
             addRow (thS, thL, "THRESHOLD", *p.thresh, thA);
             addRow (raS, raL, "RATIO", *p.ratio, raA);
             addRow (rgS, rgL, "RANGE", *p.range, rgA);
+            addRow (knS, knL, "KNEE", *p.knee, knA);
             addRow (lcS, lcL, "KEY LOW CUT", *p.lowCut, lcA);
             addRow (hcS, hcL, "KEY HIGH CUT", *p.highCut, hcA);
 
@@ -1620,12 +1662,13 @@ namespace
             thS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " dB"; };
             rgS.textFromValueFunction = [] (double v) { return juce::String (-v, 1) + " dB"; };
             raS.textFromValueFunction = [] (double v) { return v >= 99.0 ? juce::String ("1:inf") : "1:" + juce::String (v, 1); };
+            knS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " dB"; };
             atS.textFromValueFunction = ms;
             hoS.textFromValueFunction = ms;
             reS.textFromValueFunction = ms;
             lcS.textFromValueFunction = hz;
             hcS.textFromValueFunction = hz;
-            for (auto* s : { &thS, &rgS, &atS, &hoS, &reS, &lcS, &hcS, &raS })
+            for (auto* s : { &thS, &rgS, &atS, &hoS, &reS, &lcS, &hcS, &raS, &knS })
                 s->updateText();
 
             startTimerHz (60);
@@ -1652,9 +1695,9 @@ namespace
             transferArea = juce::Rectangle<int> (16, 48, 340, 290);
             filterArea = juce::Rectangle<int> (16, 346, 340, 140);
 
-            juce::Slider* sl[8] = { &thS, &raS, &rgS, &atS, &hoS, &reS, &lcS, &hcS };
-            juce::Label* lb[8] = { &thL, &raL, &rgL, &atL, &hoL, &reL, &lcL, &hcL };
-            for (int i = 0; i < 8; ++i)
+            juce::Slider* sl[9] = { &thS, &raS, &rgS, &knS, &atS, &hoS, &reS, &lcS, &hcS };
+            juce::Label* lb[9] = { &thL, &raL, &rgL, &knL, &atL, &hoL, &reL, &lcL, &hcL };
+            for (int i = 0; i < 9; ++i)
             {
                 auto row = juce::Rectangle<int> (372, 48 + i * 36, 372, 36);
                 lb[i]->setBounds (row.removeFromLeft (104));
@@ -1845,12 +1888,12 @@ namespace
             g.drawLine (X (-100.0f), Y (-100.0f), X (0.0f), Y (0.0f), 1.0f);
 
             // transfer curve
-            const float th = plug.thresh->get(), rg = plug.range->get(), ratio = plug.ratio->get();
+            const float th = plug.thresh->get(), rg = plug.range->get(), ratio = plug.ratio->get(), knee = plug.knee->get();
             juce::Path path;
             for (int i = 0; i <= 100; ++i)
             {
                 const float in = -100.0f + (float) i;
-                const float out = in + tcdynamics::gateReduction (in, th, rg, ratio);
+                const float out = in + tcdynamics::gateReduction (in, th, rg, ratio, knee);
                 const auto pt = juce::Point<float> (X (in), Y (out));
                 if (i == 0) path.startNewSubPath (pt); else path.lineTo (pt);
             }
@@ -1902,9 +1945,9 @@ namespace
         }
 
         GatePlugin& plug;
-        juce::Slider thS, rgS, atS, hoS, reS, lcS, hcS, raS;
-        juce::Label thL, rgL, atL, hoL, reL, lcL, hcL, raL;
-        std::unique_ptr<juce::SliderParameterAttachment> thA, rgA, atA, hoA, reA, lcA, hcA, raA;
+        juce::Slider thS, rgS, atS, hoS, reS, lcS, hcS, raS, knS;
+        juce::Label thL, rgL, atL, hoL, reL, lcL, hcL, raL, knL;
+        std::unique_ptr<juce::SliderParameterAttachment> thA, rgA, atA, hoA, reA, lcA, hcA, raA, knA;
         juce::Rectangle<int> transferArea, filterArea;
         Drag drag = None;
         float keyShown = 0.0f, grShown = 0.0f;
