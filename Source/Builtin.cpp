@@ -1,5 +1,6 @@
 #include "Builtin.h"
 #include "DynamicsCore.h"
+#include "SpectrumEnvelope.h"
 #include "ReverbCore.h"
 #include "OverdriveCore.h"
 #include "AmpCore.h"
@@ -626,13 +627,14 @@ namespace
 
             g.setColour (accent);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText ("TC  EQUALIZER", header.withTrimmedLeft (16), juce::Justification::centredLeft);
+            g.drawText ("FIRST BAR  EQ", header.withTrimmedLeft (16), juce::Justification::centredLeft);
             g.setColour (muted);
             g.setFont (12.0f);
             g.drawText ("Output", juce::Rectangle<int> (outS.getX() - 60, outS.getY(), 54, outS.getHeight()), juce::Justification::centredRight);
 
             auto gr = graph;
-            g.setColour (juce::Colour (0xff0d0f13));
+            g.setGradientFill (juce::ColourGradient (juce::Colour (0xff151a21), gr.getX(), gr.getY(),
+                                                     juce::Colour (0xff10141a), gr.getX(), gr.getBottom(), false));
             g.fillRoundedRectangle (gr, 6.0f);
 
             const float range = currentRange();
@@ -647,13 +649,13 @@ namespace
 
             for (float f : frequencies)
             {
-                g.setColour (juce::Colour (isLabelled (f) ? 0xff262c38 : 0xff1a1f28));
+                g.setColour (juce::Colour (isLabelled (f) ? 0x1b9aabbe : 0x0f9aabbe));
                 g.drawVerticalLine ((int) std::round (freqToX (f)), gr.getY(), gr.getBottom());
             }
             for (int i = -4; i <= 4; ++i)
             {
                 const float y = dbToY (range * (float) i / 4.0f);
-                g.setColour (juce::Colour (i == 0 ? 0xff3a4152 : 0xff1f2430));
+                g.setColour (juce::Colour (i == 0 ? 0x299aabbe : 0x149aabbe));
                 g.drawHorizontalLine ((int) std::round (y), gr.getX(), gr.getRight());
             }
 
@@ -662,18 +664,20 @@ namespace
 
             // analyser
             const int mode = eq.analyzerMode.load();
+            const auto slate = juce::Colour (0xffa0aab8);
+            const auto silver = juce::Colour (0xffbec9d7);
             if (mode == 0 || mode == 1)
-                drawSpectrum (g, preTrace.shown, accent.withAlpha (0.22f), accent.withAlpha (0.55f), true);
+                drawSpectrum (g, preTrace.shown, slate, mode == 1 ? 0.62f : 0.36f, mode == 1 ? 0.18f : 0.0f);
             if (mode == 0 || mode == 2)
-                drawSpectrum (g, postTrace.shown, juce::Colours::transparentBlack, text.withAlpha (0.5f), false);
+                drawSpectrum (g, postTrace.shown, silver, 0.68f, 0.18f);
 
             updateResponse();
-            g.setColour (accent.withAlpha (0.2f));
+            g.setColour (accent.withAlpha (0.13f));
             g.fillPath (selectedFill);
-            g.setColour (accent.withAlpha (0.1f));
+            g.setColour (accent.withAlpha (0.055f));
             g.fillPath (responseFill);
             g.setColour (accent);
-            g.strokePath (responseLine, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved,
+            g.strokePath (responseLine, juce::PathStrokeType (1.65f, juce::PathStrokeType::curved,
                                                             juce::PathStrokeType::rounded));
 
             // nodes
@@ -729,14 +733,7 @@ namespace
             g.setColour (border);
             g.drawRoundedRectangle (gr, 6.0f, 1.0f);
 
-            if (selected < 0)
-            {
-                g.setColour (muted);
-                g.setFont (13.0f);
-                g.drawText ("Double-click the graph to add a band  -  drag a point  -  mouse wheel = Q  -  right-click = type",
-                            gr.toNearestInt().removeFromBottom (60).removeFromTop (30), juce::Justification::centred);
-            }
-            else
+            if (selected >= 0)
             {
                 g.setColour (juce::Colour (0xf0181b22));
                 g.fillRoundedRectangle (panel.toFloat(), 8.0f);
@@ -757,8 +754,8 @@ namespace
             g.setColour (muted);
             g.setFont (12.0f);
             g.drawText ("Zero Latency", footer.withTrimmedLeft (16), juce::Justification::centredLeft);
-            g.drawText ("Analyzer input: pre-EQ" + juce::String (mode == 0 ? " + post-EQ" : mode == 2 ? " (post only)" : mode == 3 ? " (off)" : ""),
-                        footer.withTrimmedRight (16), juce::Justification::centredRight);
+            if (selected < 0)
+                g.drawText ("Double-click to add a band", footer, juce::Justification::centred);
         }
 
         // ---- mouse
@@ -870,7 +867,7 @@ namespace
         bool panelVisible() const { return selected >= 0; }
         float currentRange() const { static const float r[] = { 6.0f, 12.0f, 18.0f, 30.0f }; return r[eq.rangeIndex.load() & 3]; }
 
-        static constexpr float graphMinHz = 20.0f, graphMaxHz = 20000.0f;
+        static constexpr float graphMinHz = tcspectrum::minFrequency, graphMaxHz = tcspectrum::maxFrequency;
         float freqToX (float f) const
         {
             const float hz = juce::jlimit (graphMinHz, graphMaxHz, f);
@@ -1039,68 +1036,48 @@ namespace
             repaint();
         }
 
-        void drawSpectrum (juce::Graphics& g, const std::vector<float>& db, juce::Colour fillColour, juce::Colour lineColour, bool filled)
+        void drawSpectrum (juce::Graphics& g, const tcspectrum::Display& db, juce::Colour colour,
+                           float lineOpacity, float fillOpacity)
         {
-            if (db.empty())
+            const int count = spectrum.pointCount();
+            if (count < 2 || std::none_of (db.begin(), db.begin() + count, [] (float v) { return v > -100.0f; }))
                 return;
-            const double sr = eq.getRate() > 0 ? eq.getRate() : 48000.0;
-            const float binHz = (float) sr / (float) Fft::N;
-            juce::Path p;
-            bool started = false;
-            float prevBin = graphMinHz / binHz;
+
+            juce::Path line;
             juce::Point<float> last;
-            const int steps = juce::jmax (1, (int) std::ceil (graph.getWidth() / 2.0f));
-            for (int i = 0; i <= steps; ++i)
+            const float dx = graph.getWidth() / (tcspectrum::displayPoints - 1);
+            for (int i = 0; i < count; ++i)
             {
-                const float x = graph.getX() + graph.getWidth() * (float) i / (float) steps;
-                const float f = xToFreq (x);
-                const float bin = f / binHz;
-                if (bin < 0.0f || bin >= (float) db.size() - 1)
-                    continue;
-                float v = -200.0f;
-                const int lo = (int) std::floor (prevBin), hi = (int) std::ceil (bin);
-                for (int k = lo; k <= hi && k < (int) db.size(); ++k)
-                    v = juce::jmax (v, db[(size_t) k]);
-                if (hi - lo <= 1)   // low frequencies: interpolate between bins
-                {
-                    const int k = (int) bin;
-                    const float fr = bin - (float) k;
-                    v = db[(size_t) k] * (1.0f - fr) + db[(size_t) k + 1] * fr;
-                }
-                prevBin = bin;
-                const float tilt = 4.5f * std::log2 (f / 1000.0f);   // pink-noise slope compensation
-                const float y = specToY (juce::jlimit (-100.0f, 0.0f, v + tilt));
-                const juce::Point<float> next { x, y };
-                if (! started)
-                {
-                    p.startNewSubPath (next);
-                    started = true;
-                }
+                const juce::Point<float> next { graph.getX() + (float) i * dx,
+                    specToY (juce::jlimit (-100.0f, 0.0f, db[(size_t) i])) };
+                if (i == 0)
+                    line.startNewSubPath (next);
                 else
-                    p.quadraticTo (last, (last + next) * 0.5f);
+                    line.quadraticTo (last, (last + next) * 0.5f);
                 last = next;
             }
-            if (! started)
-                return;
-            p.lineTo (last);
-            if (filled)
+            line.lineTo (last);
+
+            if (fillOpacity > 0.0f)
             {
-                juce::Path f2 = p;
-                f2.lineTo (last.x, graph.getBottom());
-                f2.lineTo (graph.getX(), graph.getBottom());
-                f2.closeSubPath();
-                g.setColour (fillColour);
-                g.fillPath (f2);
+                auto area = line;
+                area.lineTo (last.x, graph.getBottom());
+                area.lineTo (graph.getX(), graph.getBottom());
+                area.closeSubPath();
+                g.setGradientFill (juce::ColourGradient (colour.withAlpha (fillOpacity), graph.getX(), graph.getY(),
+                    colour.withAlpha (0.015f), graph.getX(), graph.getBottom(), false));
+                g.fillPath (area);
             }
-            g.setColour (lineColour);
-            g.strokePath (p, juce::PathStrokeType (1.2f));
+            g.setColour (colour.withAlpha (lineOpacity));
+            g.strokePath (line, juce::PathStrokeType (1.15f, juce::PathStrokeType::curved,
+                                                      juce::PathStrokeType::rounded));
         }
 
         struct AnalyzerTrace
         {
             std::vector<float> ring = std::vector<float> (Fft::N, 0.0f);
-            std::vector<float> target = std::vector<float> (Fft::N / 2, -120.0f);
-            std::vector<float> shown = target;
+            tcspectrum::Display target {}, shown {};
+            AnalyzerTrace() { target.fill (tcspectrum::floorDb); shown = target; }
             double lastInput = 0.0;
             bool needsAnalysis = false;
         };
@@ -1118,7 +1095,7 @@ namespace
             }
             if (now - trace.lastInput > 120.0)
             {
-                std::fill (trace.target.begin(), trace.target.end(), -120.0f);
+                trace.target.fill (tcspectrum::floorDb);
                 if (trace.needsAnalysis || trace.lastInput > 0.0)
                 {
                     std::fill (trace.ring.begin(), trace.ring.end(), 0.0f);
@@ -1128,13 +1105,16 @@ namespace
             }
             else if (measure && trace.needsAnalysis)
             {
-                fft.run (trace.ring.data(), trace.target.data());
+                const auto rate = eq.getRate() > 0.0 ? eq.getRate() : 48000.0;
+                spectrum.prepare ((float) (rate / Fft::N), Fft::N / 2);
+                fft.run (trace.ring.data(), fftBins.data());
+                spectrum.measure (fftBins.data(), trace.target);
                 trace.needsAnalysis = false;
             }
 
             for (size_t i = 0; i < trace.shown.size(); ++i)
             {
-                const float target = std::max (-120.0f, trace.target[i]);
+                const float target = trace.target[i];
                 auto& value = trace.shown[i];
                 value += (target - value) * (target > value ? rise : fall);
             }
@@ -1193,6 +1173,8 @@ namespace
 
         Fft fft;
         AnalyzerTrace preTrace, postTrace;
+        tcspectrum::Envelope spectrum;
+        std::array<float, Fft::N / 2> fftBins {};
         double lastFrame = 0.0, lastFft = 0.0;
         std::array<std::array<float, 6>, kBands> responseValues {};
         juce::Rectangle<float> responseBounds;
