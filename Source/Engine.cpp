@@ -36,7 +36,7 @@ void Engine::initialise()
     {
         knownPlugins.recreateFromXml (*xml);
         for (const auto& description : knownPlugins.getTypes())
-            if (description.pluginFormatName == BuiltinFormat::formatName())
+            if (BuiltinFormat::isBuiltin (description))
                 knownPlugins.removeType (description);
     }
     for (auto& d : BuiltinFormat::allDescriptions())
@@ -229,8 +229,11 @@ void Engine::addPluginToTrack (const std::shared_ptr<Track>& track, int slotInde
                                const juce::String& savedStateBase64, bool bypassed)
 {
     std::weak_ptr<Track> weak = track;
+    auto loadDescription = description;
+    if (BuiltinFormat::isBuiltin (loadDescription))
+        loadDescription.pluginFormatName = BuiltinFormat::formatName();
     pluginFormats.createPluginInstanceAsync (
-        description, currentSampleRate, currentBlockSize,
+        loadDescription, currentSampleRate, currentBlockSize,
         [this, weak, slotIndex, description, done, savedStateBase64, bypassed]
         (std::unique_ptr<juce::AudioPluginInstance> instance, const juce::String& error)
         {
@@ -262,7 +265,7 @@ void Engine::addPluginToTrack (const std::shared_ptr<Track>& track, int slotInde
             instance->prepareToPlay (currentSampleRate, currentBlockSize);
 
             auto displayDescription = description;
-            if (description.pluginFormatName == BuiltinFormat::formatName())
+            if (BuiltinFormat::isBuiltin (description))
                 instance->fillInPluginDescription (displayDescription);
             trackPtr->setPlugin (slotIndex, std::move (instance), std::move (displayDescription));
             if (auto* slot = trackPtr->getSlot (slotIndex))
@@ -900,7 +903,7 @@ void Engine::saveEnabledPlugins() const
 
 bool Engine::isPluginEnabled (const juce::PluginDescription& d) const
 {
-    return d.pluginFormatName == BuiltinFormat::formatName() || allPluginsEnabled || enabledPlugins.count (d.createIdentifierString()) > 0;
+    return BuiltinFormat::isBuiltin (d) || allPluginsEnabled || enabledPlugins.count (d.createIdentifierString()) > 0;
 }
 
 void Engine::setPluginEnabled (const juce::PluginDescription& d, bool enabled)
@@ -1430,7 +1433,11 @@ namespace
                 pe->setAttribute ("slot", i);
                 pe->setAttribute ("bypass", slot->bypass.load());
 
-                if (auto desc = slot->description.createXml())
+                auto description = slot->description;
+                // Keep project files readable by releases from before the rename.
+                if (BuiltinFormat::isBuiltin (description))
+                    description.pluginFormatName = BuiltinFormat::storageFormatName();
+                if (auto desc = description.createXml())
                     pe->addChildElement (desc.release());
 
                 juce::MemoryBlock state;
@@ -1727,7 +1734,9 @@ juce::File Engine::getRecordFolder() const
     const auto saved = getDataDirectory().getChildFile ("record-folder.txt").loadFileAsString().trim();
     if (saved.isNotEmpty())
         return juce::File (saved);
-    return juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TC Records");
+    const auto documents = juce::File::getSpecialLocation (juce::File::userDocumentsDirectory);
+    const auto legacy = documents.getChildFile ("TC Records");
+    return legacy.isDirectory() ? legacy : documents.getChildFile ("First Bar Records");
 }
 
 void Engine::setRecordFolder (const juce::File& folder)

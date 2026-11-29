@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.22)
 
-project(TC VERSION 0.1.0 LANGUAGES C CXX)
+project(FirstBar VERSION 0.1.0 LANGUAGES C CXX)
 
 if(WIN32)
     enable_language(RC)
@@ -53,7 +53,7 @@ if(WIN32)
     configure_file(Resources/embedded.rc.in ${CMAKE_BINARY_DIR}/embedded.rc @ONLY)
 endif()
 
-# Steinberg ASIO SDK 2.3.4 (GPLv3 / proprietary dual licence): only its headers are needed, so that TC can open ASIO drivers
+# Steinberg ASIO SDK 2.3.4 (GPLv3 / proprietary dual licence): only its headers are needed, so that First Bar can open ASIO drivers
 # (Behringer WING, RME, Focusrite, MOTU ... with all their channels, not only one stereo pair as through Windows Audio).
 if(WIN32)
     FetchContent_Declare(asiosdk
@@ -67,21 +67,20 @@ if(WIN32)
     message(STATUS "ASIO SDK headers: ${ASIO_INCLUDE_DIR}")
 endif()
 
-juce_add_gui_app(TC
+juce_add_gui_app(FirstBar
     PRODUCT_NAME "First Bar"
-    COMPANY_NAME "TC"
+    COMPANY_NAME "First Bar"
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon-small.png"
     VERSION ${PROJECT_VERSION})
-set_target_properties(TC PROPERTIES OUTPUT_NAME "TC")
 
 juce_add_binary_data(first_bar_defaults
     HEADER_NAME FirstBarDefaults.h
     NAMESPACE FirstBarDefaults
     SOURCES Resources/DefaultPresets.xml)
-target_link_libraries(TC PRIVATE first_bar_defaults)
+target_link_libraries(FirstBar PRIVATE first_bar_defaults)
 
-target_sources(TC PRIVATE
+target_sources(FirstBar PRIVATE
     Source/Main.cpp
     Source/Engine.cpp
     Source/Track.cpp
@@ -100,14 +99,14 @@ target_sources(TC PRIVATE
     Source/Realtime.cpp)
 
 if(WIN32)
-    target_sources(TC PRIVATE ${CMAKE_BINARY_DIR}/embedded.rc)
-    target_include_directories(TC PRIVATE ${onnxruntime_SOURCE_DIR}/build/native/include)
-    target_link_libraries(TC PRIVATE ${ORT_NATIVE_DIR}/onnxruntime.lib delayimp)
-    target_link_options(TC PRIVATE /DELAYLOAD:onnxruntime.dll)
-    target_include_directories(TC PRIVATE ${ASIO_INCLUDE_DIR})
+    target_sources(FirstBar PRIVATE ${CMAKE_BINARY_DIR}/embedded.rc)
+    target_include_directories(FirstBar PRIVATE ${onnxruntime_SOURCE_DIR}/build/native/include)
+    target_link_libraries(FirstBar PRIVATE ${ORT_NATIVE_DIR}/onnxruntime.lib delayimp)
+    target_link_options(FirstBar PRIVATE /DELAYLOAD:onnxruntime.dll)
+    target_include_directories(FirstBar PRIVATE ${ASIO_INCLUDE_DIR})
 endif()
 
-target_compile_definitions(TC PRIVATE
+target_compile_definitions(FirstBar PRIVATE
     JUCE_APPLICATION_NAME_STRING="First Bar"
     JUCE_APPLICATION_VERSION_STRING="${PROJECT_VERSION}"
     JUCE_WEB_BROWSER=0
@@ -122,14 +121,14 @@ target_compile_definitions(TC PRIVATE
     JUCE_MODAL_LOOPS_PERMITTED=1
     JUCE_STRICT_REFCOUNTEDPOINTER=1)
 
-target_include_directories(TC PRIVATE
+target_include_directories(FirstBar PRIVATE
     ${signalsmith_stretch_SOURCE_DIR}
     ${signalsmith_linear_SOURCE_DIR}/include)
 
 # Source files are UTF-8 (Russian UI text); /bigobj for the template-heavy Signalsmith headers.
-target_compile_options(TC PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>" "$<$<CXX_COMPILER_ID:MSVC>:/bigobj>")
+target_compile_options(FirstBar PRIVATE "$<$<CXX_COMPILER_ID:MSVC>:/utf-8>" "$<$<CXX_COMPILER_ID:MSVC>:/bigobj>")
 
-target_link_libraries(TC PRIVATE
+target_link_libraries(FirstBar PRIVATE
     juce::juce_audio_basics
     juce::juce_audio_devices
     juce::juce_audio_formats

@@ -19,8 +19,10 @@ namespace
 
     juce::File presetFile (const juce::File& data, const juce::PluginDescription& description)
     {
-        // The plug-in path may change after an update. The format and class ID stay the same.
-        const auto id = description.pluginFormatName + "|" + juce::String (description.uniqueId);
+        // Keep the same preset files across plug-in path changes and the First Bar rename.
+        const auto format = BuiltinFormat::isBuiltin (description) ? juce::String (BuiltinFormat::storageFormatName())
+                                                                 : description.pluginFormatName;
+        const auto id = format + "|" + juce::String (description.uniqueId);
         return data.getChildFile ("PluginPresets").getChildFile (juce::String::toHexString (id.hashCode64()) + ".xml");
     }
 
@@ -201,7 +203,9 @@ PluginWindow::PluginWindow (juce::AudioPluginInstance& pluginToShow, std::functi
     // when the second open found no editor); a plugin whose old editor is still alive gives it back
     juce::PluginDescription description;
     plugin->fillInPluginDescription (description);
-    const bool builtIn = description.pluginFormatName == "TC";
+    const bool builtIn = BuiltinFormat::isBuiltin (description);
+    if (builtIn)
+        setName (description.name + " - " + BuiltinFormat::formatName());
 
     juce::AudioProcessorEditor* editor = nullptr;
     if (builtIn)
@@ -363,7 +367,7 @@ MainComponent::MainComponent()
     juce::LookAndFeel::setDefaultLookAndFeel (&lookAndFeel);
 
     juce::PropertiesFile::Options opts;
-    opts.applicationName = "TC";
+    opts.applicationName = JUCE_APPLICATION_NAME_STRING;
     opts.filenameSuffix = ".settings";
     opts.storageFormat = juce::PropertiesFile::storeAsXML;
     pluginScanProps = std::make_unique<juce::PropertiesFile> (engine.getDataDirectory().getChildFile ("TC.settings"), opts);
@@ -522,7 +526,7 @@ MainComponent::MainComponent()
     {
         auto warn = [] (const juce::String& text)
         {
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, "TC", text);
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::InfoIcon, JUCE_APPLICATION_NAME_STRING, text);
         };
         if (tab != PlayerBar::Tab::Seq && library.projectNames().isEmpty())
         {
@@ -910,7 +914,7 @@ void MainComponent::addAudioFiles (const std::shared_ptr<Track>& track, const ju
                                         return;
                                     if (clip == nullptr)
                                     {
-                                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "TC",
+                                        juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, JUCE_APPLICATION_NAME_STRING,
                                                                                 error + ":\n"_ru + path);
                                         --batch->pending;   // nothing to analyse
                                     }
@@ -1413,7 +1417,7 @@ void MainComponent::loadPluginIntoSlot (const std::shared_ptr<Track>& track, int
         if (safe == nullptr)
             return;
         if (! ok)
-            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "TC",
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, JUCE_APPLICATION_NAME_STRING,
                                                     "Не удалось загрузить плагин \""_ru + desc.name + "\":\n"_ru + error);
         safe->refreshStrips();
     }, state);
@@ -1458,7 +1462,7 @@ void MainComponent::slotDropped (const std::shared_ptr<Track>& target, int targe
                                      if (safe == nullptr)
                                          return;
                                      if (! ok)
-                                         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "TC",
+                                         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, JUCE_APPLICATION_NAME_STRING,
                                                                                  "Не удалось скопировать плагин \""_ru + description.name + "\":\n"_ru + error);
                                      safe->refreshStrips();
                                  },
@@ -2152,7 +2156,7 @@ void MainComponent::raiseMenus()
     });
 }
 
-// TC never stays above other programs: if anything (an old setting, a plugin, a driver panel) made the main window
+// First Bar never stays above other programs: if anything (an old setting, a plugin, a driver panel) made the main window
 // "topmost", that state is removed again.
 void MainComponent::keepNormalWindow()
 {
@@ -2255,7 +2259,7 @@ void MainComponent::askText (const juce::String& title, const juce::String& labe
 void MainComponent::confirmDelete (const juce::String& message, std::function<void()> done)
 {
     juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
-                                      .withTitle ("TC")
+                                      .withTitle (JUCE_APPLICATION_NAME_STRING)
                                       .withMessage (message)
                                       .withButton ("Удалить"_ru)
                                       .withButton ("Отмена"_ru),
@@ -3603,7 +3607,7 @@ void MainComponent::exportProject()
 {
     saveEverything (false);
     chooser = std::make_unique<juce::FileChooser> ("Сохранить проект"_ru,
-        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TC.tcproject"),
+        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("First Bar.tcproject"),
         "*.tcproject");
 
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -3676,7 +3680,7 @@ void MainComponent::importProjectFile (const juce::File& file)
     auto manifest = juce::XmlDocument::parse (readEntry (zip, "project.xml"));
     if (manifest == nullptr || ! manifest->hasTagName ("TC_PROJECT_ARCHIVE") || manifest->getIntAttribute ("version") != 1)
     {
-        say ("Это не файл проекта TC"_ru);
+        say ("Это не файл проекта First Bar"_ru);
         return;
     }
 
@@ -3829,7 +3833,7 @@ void MainComponent::importSceneFile (const juce::File& file)
                               juce::ZipFile zip (file);
                               if (zip.getIndexOfFileName ("song.xml") < 0)
                               {
-                                  safe->say ("Это не файл композиции TC"_ru);
+                                  safe->say ("Это не файл композиции First Bar"_ru);
                                   return;
                               }
 
@@ -3927,7 +3931,7 @@ void MainComponent::importSequenceFile (const juce::File& file)
                               const auto stored = readEntry (zip, "name.txt").trim();
                               if (stored.isEmpty())
                               {
-                                  safe->say ("Это не файл секвенции TC"_ru);
+                                  safe->say ("Это не файл секвенции First Bar"_ru);
                                   return;
                               }
                               const auto name = Library::sanitize (stored);
@@ -4008,7 +4012,7 @@ void MainComponent::toggleRecording()
 
 void MainComponent::chooseStorageFolder()
 {
-    chooser = std::make_unique<juce::FileChooser> ("Папка хранения данных TC"_ru, engine.getDataDirectory());
+    chooser = std::make_unique<juce::FileChooser> ("Папка хранения данных First Bar"_ru, engine.getDataDirectory());
     juce::Component::SafePointer<MainComponent> safe (this);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
         [safe] (const juce::FileChooser& fc)
@@ -4035,8 +4039,8 @@ void MainComponent::chooseStorageFolder()
             .withTitle ("Хранение данных"_ru)
             .withMessage (destination.getFullPathName() + "\n\n"_ru
                 + (tcstorage::containsLibrary (destination)
-                    ? "После перезапуска TC откроет данные, которые уже есть в этой папке."_ru
-                    : "При следующем запуске TC скопирует сюда текущие проекты, пресеты и настройки. Исходная копия сохранится."_ru))
+                    ? "После перезапуска First Bar откроет данные, которые уже есть в этой папке."_ru
+                    : "При следующем запуске First Bar скопирует сюда текущие проекты, пресеты и настройки. Исходная копия сохранится."_ru))
             .withButton ("Выбрать"_ru).withButton ("Отмена"_ru),
             [safe, current, destination] (int choice)
             {
@@ -4048,7 +4052,7 @@ void MainComponent::chooseStorageFolder()
                         "Не удалось сохранить новое расположение."_ru);
                     return;
                 }
-                safe->say ("Новая папка применится при следующем запуске TC."_ru);
+                safe->say ("Новая папка применится при следующем запуске First Bar."_ru);
             });
     });
 }
@@ -4130,7 +4134,7 @@ void MainComponent::importPlaylistFile (const juce::File& file)
     const auto listXml = readEntry (zip, "playlist.xml");
     if (stored.isEmpty() || listXml.isEmpty())
     {
-        say ("Это не файл плейлиста TC"_ru);
+        say ("Это не файл плейлиста First Bar"_ru);
         return;
     }
     const auto name = Library::sanitize (stored);

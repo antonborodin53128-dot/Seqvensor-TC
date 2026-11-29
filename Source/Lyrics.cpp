@@ -231,7 +231,7 @@ void LyricsData::remove (const juce::File& songFile)
 static const char* phonePage = R"HTML(<!doctype html>
 <html><head><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover,user-scalable=no">
-<title>TC</title>
+<title>First Bar</title>
 <style>
 :root{--bg:#000;--panel:#161618;--raise:#2a2a2d;--text:#f2f2f7;--dim:#8e8e93;--acc:#ffa81f}
 *{box-sizing:border-box;-webkit-tap-highlight-color:transparent}
@@ -311,7 +311,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:"Se
 <div id="qr"><div id="qh"><b>Подключение</b><button onclick="closeQr()">&#10005;</button></div><div id="qc"><img id="qi" alt="QR"><div id="qu"></div><button id="qcp" onclick="copyLink()">Скопировать ссылку</button><div id="qm"></div></div></div>
 <div id="tabs"><button class="tb on" onclick="setTab(0)">Вокал</button><button class="tb" onclick="setTab(1)">Гитара</button><button class="tb" onclick="setTab(2)">Барабаны</button><button class="tb" onclick="setTab(3)">Бас</button><button id="qb" onclick="openQr()"><svg viewBox="0 0 24 24"><path d="M3 3h8v8H3zm2 2v4h4V5zM13 3h8v8h-8zm2 2v4h4V5zM3 13h8v8H3zm2 2v4h4v-4zM13 13h3v3h-3zm5 0h3v3h-3zm-5 5h3v3h-3zm5 0h3v3h-3z"/></svg></button></div>
 <div id="pl"><div id="ph"><select id="ls" onchange="cmd('list:'+this.value)"></select><button onclick="closePl()">&#10005;</button></div><div id="pi"></div></div>
-<div id="top"><div id="cur"><b id="n">TC</b><small id="nx"></small></div>
+<div id="top"><div id="cur"><b id="n">First Bar</b><small id="nx"></small></div>
 <button id="ib" onclick="openPl()"><svg viewBox="0 0 24 24"><path d="M3 5h18v2.4H3zM3 10.8h18v2.4H3zM3 16.6h18V19H3z"/></svg></button></div>
 <div id="w" class="view on"><div id="t"></div></div>
 <div id="gt" class="view"></div>
@@ -327,7 +327,7 @@ html,body{margin:0;height:100%;background:#000;color:var(--text);font-family:"Se
 </div>
 <script>
 // The page is a fixed 360 x 704 screen that is scaled to the phone, so it looks the same on every phone.
-// Text: 20 px bold, 26 px rows, 19 px between lines of the song, left aligned. The rows are already cut by TC.
+// Text: 20 px bold, 26 px rows, 19 px between lines of the song, left aligned. The rows are already cut by First Bar.
 var rev=-1,plRev=-1,grRev=-1,gdata=[],gsel=0,tab=0,lines=[],secs=[],cur="",lastS=null,K=new URLSearchParams(location.search).get("k")||"";
 var T=document.getElementById("t"),stage=document.getElementById("stage");
 function layout(){var s=Math.min(innerWidth/360,innerHeight/704);stage.style.transform="translate(-50%,-50%) scale("+s+")"}
@@ -430,7 +430,7 @@ function render(c,done,playing){
   };
   if(T.firstChild){T.classList.add("out");setTimeout(apply,120)}else apply();
 }
-function build(d){lines=d.lines||[];secs=d.secs||[];cur="";document.getElementById("n").textContent=d.title||"TC"}
+function build(d){lines=d.lines||[];secs=d.secs||[];cur="";document.getElementById("n").textContent=d.title||"First Bar"}
 function drawPl(d){
   var ls=document.getElementById("ls");ls.innerHTML="";
   (d.lists||[]).forEach(function(n){var o=document.createElement("option");o.value=n;o.textContent=n;if(n===d.name)o.selected=true;ls.appendChild(o)});
@@ -443,7 +443,7 @@ function drawPl(d){
     r.appendChild(t);r.appendChild(u);r.appendChild(dn);box.appendChild(r)});
 }
 function names(s){
-  document.getElementById("n").textContent=s.cur||"TC";
+  document.getElementById("n").textContent=s.cur||"First Bar";
   var nx=document.getElementById("nx");nx.innerHTML=s.nxt?"Далее: <i></i>":"";
   if(s.nxt)nx.querySelector("i").textContent=s.nxt;
 }
@@ -467,7 +467,7 @@ setInterval(poll,250);poll();
 
 // ---------------------------------------------------------------- server
 
-LyricsServer::LyricsServer() : juce::Thread ("TC lyrics server") {}
+LyricsServer::LyricsServer() : juce::Thread ("First Bar lyrics server") {}
 
 LyricsServer::~LyricsServer()
 {
@@ -635,7 +635,7 @@ void LyricsServer::serve (juce::StreamingSocket& client)
         juce::String json;
         {
             const juce::ScopedLock sl (lock);
-            json = lyricsJson.isEmpty() ? juce::String ("{\"title\":\"TC\",\"lines\":[],\"empty\":\"\"}") : lyricsJson;
+            json = lyricsJson.isEmpty() ? juce::String ("{\"title\":\"First Bar\",\"lines\":[],\"empty\":\"\"}") : lyricsJson;
         }
         reply (client, "application/json", json);
     }
@@ -1803,7 +1803,7 @@ void LyricsPanel::loadText (const juce::String& rawText)
         return;
     }
     juce::Component::SafePointer<LyricsPanel> safe (this);
-    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, "TC",
+    juce::AlertWindow::showOkCancelBox (juce::MessageBoxIconType::QuestionIcon, JUCE_APPLICATION_NAME_STRING,
                                         "Заменить текст? Маркеры этой песни будут удалены."_ru, {}, {}, this,
                                         juce::ModalCallbackFunction::create ([safe, apply] (int result)
                                         {

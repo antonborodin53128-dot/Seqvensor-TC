@@ -143,7 +143,7 @@ namespace tcstorage
             const auto unavailable = active.getFullPathName();
             active = bootstrap;
             ensureStructure (active);
-            return "Папка данных TC недоступна: "_ru + unavailable + "\nВременно открыта исходная папка: "_ru + active.getFullPathName();
+            return "Папка данных First Bar недоступна: "_ru + unavailable + "\nВременно открыта исходная папка: "_ru + active.getFullPathName();
         }
 
         if (! juce::File::isAbsolutePath (pendingPath))
@@ -155,14 +155,14 @@ namespace tcstorage
             return {};
         }
         if (overlaps (active, destination) || ! destination.createDirectory().wasOk())
-            return "Не удалось открыть выбранную папку хранения TC."_ru;
+            return "Не удалось открыть выбранную папку хранения First Bar."_ru;
 
         if (! containsLibrary (destination))
             if (auto result = copyStore (active, destination); result.failed())
                 return result.getErrorMessage();
 
         if (! ensureStructure (destination) || ! saveLocation (destination))
-            return "Не удалось переключить папку данных TC."_ru;
+            return "Не удалось переключить папку данных First Bar."_ru;
 
         active = destination;
         return {};

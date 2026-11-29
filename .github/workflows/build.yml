@@ -53,13 +53,13 @@ jobs:
         shell: bash
         run: |
           mkdir -p out
-          cp build/TC_artefacts/Release/TC.exe out/TC-${{ matrix.name }}.exe
+          cp "build/FirstBar_artefacts/Release/First Bar.exe" out/First-Bar-${{ matrix.name }}.exe
           ls -la out
 
       - uses: actions/upload-artifact@v4
         with:
-          name: TC-${{ matrix.name }}
-          path: out/TC-${{ matrix.name }}.exe
+          name: First-Bar-${{ matrix.name }}
+          path: out/First-Bar-${{ matrix.name }}.exe
 
       - name: Publish to release
         shell: bash
@@ -67,5 +67,6 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           if [ "${{ github.ref_name }}" = "main" ]; then tag=latest; else tag=preview; fi
-          gh release view $tag >/dev/null 2>&1 || gh release create $tag --title "TC ($tag build)" --notes "Automatic builds. 'latest' = main, 'preview' = test branches." $( [ $tag = preview ] && echo --prerelease )
-          gh release upload $tag out/TC-${{ matrix.name }}.exe --clobber
+          gh release view $tag >/dev/null 2>&1 || gh release create $tag --title "First Bar ($tag build)" --notes "Automatic builds. 'latest' = main, 'preview' = test branches." $( [ $tag = preview ] && echo --prerelease )
+          if [ "${{ matrix.name }}" = "x64" ]; then gh release edit "$tag" --title "First Bar ($tag build)"; fi
+          gh release upload $tag out/First-Bar-${{ matrix.name }}.exe --clobber

@@ -28,13 +28,19 @@ namespace tcshared
     bool setGuitarScene (int slot, int scene);            // false: no Amp for that slot
 }
 
-// Built-in effects of TC: they live inside the exe, run in the same audio callback as the track and add no latency
+// Built-in effects of First Bar: they live inside the exe, run in the same audio callback as the track and add no latency
 // of their own (the auto-tune is the only one that has to delay the sound a little, and it reports it).
-// They are registered as a plugin format called "TC", so the slots of a track treat them like any other plugin.
+// They are registered as a plugin format so the slots of a track treat them like any other plugin.
 class BuiltinFormat : public juce::AudioPluginFormat
 {
 public:
-    static juce::String formatName() { return "TC"; }
+    static juce::String formatName() { return JUCE_APPLICATION_NAME_STRING; }
+    static const char* storageFormatName() { return "TC"; }
+
+    static bool isBuiltin (const juce::PluginDescription& d)
+    {
+        return d.pluginFormatName == formatName() || d.pluginFormatName == storageFormatName();
+    }
 
     // one description per built-in effect
     static std::vector<juce::PluginDescription> allDescriptions();
@@ -42,8 +48,8 @@ public:
     juce::String getName() const override { return formatName(); }
     bool fileMightContainThisPluginType (const juce::String& fileOrIdentifier) override;
     void findAllTypesForFile (juce::OwnedArray<juce::PluginDescription>& results, const juce::String& fileOrIdentifier) override;
-    bool doesPluginStillExist (const juce::PluginDescription& d) override { return d.pluginFormatName == formatName(); }
-    juce::String getNameOfPluginFromIdentifier (const juce::String& id) override { return id; }
+    bool doesPluginStillExist (const juce::PluginDescription& d) override { return isBuiltin (d); }
+    juce::String getNameOfPluginFromIdentifier (const juce::String& id) override { return id.fromFirstOccurrenceOf (":", false, false); }
     bool pluginNeedsRescanning (const juce::PluginDescription&) override { return false; }
     juce::StringArray searchPathsForPlugins (const juce::FileSearchPath&, bool, bool) override { return {}; }
     juce::FileSearchPath getDefaultLocationsToSearch() override { return {}; }

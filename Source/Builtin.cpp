@@ -97,7 +97,7 @@ namespace
             d.descriptiveName = description;
             d.pluginFormatName = BuiltinFormat::formatName();
             d.category = "Fx";
-            d.manufacturerName = "TC";
+            d.manufacturerName = BuiltinFormat::formatName();
             d.version = "1.0";
             d.fileOrIdentifier = "TC:" + id;
             d.uniqueId = d.deprecatedUid = id.hashCode();

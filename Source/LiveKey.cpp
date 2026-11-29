@@ -3,7 +3,7 @@
 #include <algorithm>
 #include <cmath>
 
-LiveKeyAnalyzer::LiveKeyAnalyzer() : juce::Thread ("TC live key")
+LiveKeyAnalyzer::LiveKeyAnalyzer() : juce::Thread ("First Bar live key")
 {
     ring.assign ((size_t) (48000.0 * 40.0), 0.0f);
     startThread (juce::Thread::Priority::low);

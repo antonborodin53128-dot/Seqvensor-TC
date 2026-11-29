@@ -267,7 +267,7 @@ private:
     std::atomic<bool> recording { false };
     std::atomic<double> recordStartMs { 0.0 };
     std::atomic<double> recordBytesPerSecond { 0.0 };
-    juce::TimeSliceThread recordThread { "TC record" };
+    juce::TimeSliceThread recordThread { "First Bar record" };
     int currentBlockSize = 512;
     bool running = false;
     std::atomic<juce::int64> callbackCount { 0 };
@@ -276,7 +276,7 @@ private:
     std::atomic<double> stopClock { 0.0 };
 
     // one background thread for the (slow) analysis of new files; declared last: stopped first
-    juce::ThreadPool analysisPool { juce::ThreadPoolOptions{}.withNumberOfThreads (1).withThreadName ("TC analysis").withDesiredThreadPriority (juce::Thread::Priority::low) };
+    juce::ThreadPool analysisPool { juce::ThreadPoolOptions{}.withNumberOfThreads (1).withThreadName ("First Bar analysis").withDesiredThreadPriority (juce::Thread::Priority::low) };
 
     JUCE_DECLARE_NON_COPYABLE_WITH_LEAK_DETECTOR (Engine)
 };

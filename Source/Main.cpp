@@ -3,7 +3,7 @@
 #include "Russian.h"
 #include "StoragePaths.h"
 
-class TCApplication : public juce::JUCEApplication
+class FirstBarApplication : public juce::JUCEApplication
 {
 public:
     const juce::String getApplicationName() override       { return JUCE_APPLICATION_NAME_STRING; }
@@ -80,4 +80,4 @@ private:
     std::unique_ptr<MainWindow> mainWindow;
 };
 
-START_JUCE_APPLICATION (TCApplication)
+START_JUCE_APPLICATION (FirstBarApplication)
