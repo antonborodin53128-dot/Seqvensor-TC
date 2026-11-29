@@ -48,8 +48,8 @@ public:
     {
         addAndMakeVisible (editor.get());
         editor->addComponentListener (this);
-        power.setButtonText ("Вкл."_ru);
-        power.setTooltip ("Включить / выключить плагин"_ru);
+        power.setButtonText ("ON");
+        power.setTooltip ("Enable / disable the plug-in");
         power.setWantsKeyboardFocus (false);
         power.setColour (juce::TextButton::buttonColourId, Pal::sunken);
         power.setColour (juce::TextButton::buttonOnColourId, Pal::accent);
@@ -57,7 +57,7 @@ public:
         power.setColour (juce::TextButton::textColourOnId, Pal::onAccent);
         power.onClick = [this] { if (toggle) toggle(); refreshState(); };
         addAndMakeVisible (power);
-        presets.setButtonText ("Пресеты"_ru);
+        presets.setButtonText ("Presets");
         presets.onClick = [this, showPresets = std::move (showPresets)] { showPresets (presets); };
         addAndMakeVisible (presets);
         refreshState();
@@ -72,7 +72,7 @@ public:
         g.fillAll (Pal::surface);
         g.setColour (on ? Pal::text : Pal::textDim);
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        g.drawText (on ? "Включён"_ru : "Выключен"_ru, 62, 0, getWidth() - 180, barHeight, juce::Justification::centredLeft);
+        g.drawText (on ? "Enabled" : "Disabled", 62, 0, getWidth() - 180, barHeight, juce::Justification::centredLeft);
     }
 
     void resized() override
@@ -392,6 +392,33 @@ MainComponent::MainComponent()
                            "работают только плейлист и транспорт."_ru);
     lockButton.onClick = [this] { setLocked (lockButton.getToggleState()); };
     addAndMakeVisible (lockButton);
+    for (auto* button : { &snapButton, &cutButton })
+    {
+        button->setClickingTogglesState (true);
+        button->setColour (juce::TextButton::buttonOnColourId, Pal::accent);
+        button->setColour (juce::TextButton::textColourOnId, Pal::onAccent);
+    }
+    snapButton.setToggleState (timelineView.snap, juce::dontSendNotification);
+    snapButton.setTooltip ("Привязка к сетке при перемещении, подрезке и разрезании клипов"_ru);
+    snapButton.onClick = [this] { timelineView.snap = snapButton.getToggleState(); repaintTimeline(); };
+    addAndMakeVisible (snapButton);
+
+    for (int division : { 1, 2, 4, 8, 16, 32, 64 })
+        snapStep.addItem ("1/" + juce::String (division), division);
+    snapStep.setSelectedId (timelineView.snapDivision, juce::dontSendNotification);
+    snapStep.setTooltip ("Шаг сетки: доля такта (1/4 = одна четвертная нота)"_ru);
+    snapStep.onChange = [this]
+    {
+        if (const int division = snapStep.getSelectedId(); division > 0)
+            timelineView.snapDivision = division;
+        repaintTimeline();
+    };
+    addAndMakeVisible (snapStep);
+
+    cutButton.setTooltip ("Включить разрезание, затем щёлкнуть по клипу в нужном месте. Esc — выйти из режима."_ru);
+    cutButton.onClick = [this] { timelineView.cutTool = cutButton.getToggleState(); repaintTimeline(); };
+    addAndMakeVisible (cutButton);
+
 
     emptyHint.setText ("Добавьте дорожку, затем перетащите на неё аудиофайл (или правая кнопка по дорожке)."_ru, juce::dontSendNotification);
     emptyHint.setJustificationType (juce::Justification::centred);
@@ -404,7 +431,7 @@ MainComponent::MainComponent()
     playerBar.cb.heightChanged = [this] { resized(); repaint(); };
     playerBar.cb.save = [this] (PlayerBar::Tab tab) { saveSelectionToFile (tab); };
     playerBar.cb.lyrics = [this] { showLyrics(); };
-    playerBar.cb.qr = [this] { showQr(); };
+    playerBar.cb.qr = [this] { showQr (playerBar.getScreenBounds().withHeight (40)); };
     playerBar.cb.previous = [this] { stepSong (-1); };
     playerBar.cb.next = [this] { stepSong (1); };
     playerBar.cb.rowMoved = [this] (PlayerBar::Tab tab, int from, int to) { onPlayerRowMoved (tab, from, to); };
@@ -541,8 +568,15 @@ void MainComponent::layoutTimelineParts()
     const int laneW = juce::jmax (100, visibleW - TrackComponent::headerWidth);
     const int top = viewport.getY() - rulerH;
 
-    lockButton.setBounds (viewport.getX() + 8, top + 2, 30, rulerH - 4);
-    statusLabel.setBounds (viewport.getX() + 46, top, TrackComponent::headerWidth - 56, rulerH);
+    auto strip = juce::Rectangle<int> (viewport.getX() + 8, top + 2, TrackComponent::headerWidth - 16, rulerH - 4);
+    lockButton.setBounds (strip.removeFromRight (30));
+    strip.removeFromRight (6);
+    cutButton.setBounds (strip.removeFromRight (92));
+    strip.removeFromRight (6);
+    snapStep.setBounds (strip.removeFromRight (62));
+    strip.removeFromRight (4);
+    snapButton.setBounds (strip.removeFromRight (64));
+    statusLabel.setBounds (strip.withTrimmedRight (8));
     ruler.setBounds (laneX, top, laneW, rulerH);
     scroller.setBounds (laneX, top - scrollerH, laneW, scrollerH);
     playhead.setBounds (laneX, top, laneW, rulerH + viewport.getHeight());
@@ -864,7 +898,6 @@ void MainComponent::showLaneMenu (const std::shared_ptr<Track>& track, double ti
     juce::PopupMenu m;
     m.addItem (1, "Добавить аудио сюда..."_ru);
     m.addSeparator();
-    m.addItem (2, "Привязка к сетке"_ru, true, timelineView.snap);
     m.addItem (3, "Не менять тональность этой дорожки (ударные)"_ru, true, ! track->transposeOn.load());
 
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -875,8 +908,6 @@ void MainComponent::showLaneMenu (const std::shared_ptr<Track>& track, double ti
                              return;
                          if (r == 1)
                              safe->chooseAudioFor (track, time);
-                         else if (r == 2)
-                             safe->timelineView.snap = ! safe->timelineView.snap;
                          else if (r == 3)
                              track->transposeOn.store (! track->transposeOn.load());
                      });
@@ -940,7 +971,6 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
     m.addItem (1, "Открыть в проводнике"_ru, ! many);
     m.addItem (2, "Заменить..."_ru, ! many);
     m.addItem (3, "Поставить на 1 такт"_ru);
-    m.addItem (4, "Привязка к сетке"_ru, true, timelineView.snap);
     // a clip whose tempo was not detected can still follow: it is then taken as recorded at the project tempo
     m.addItem (5, tempoKnown ? "Привязка к темпу"_ru : "Привязка к темпу (считать в темпе проекта)"_ru, true, clip->followTempo.load());
     bool anyFollow = false;
@@ -949,7 +979,7 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
     m.addItem (6, "Растянуть по темпу"_ru, tempoKnown && ! anyFollow);   // a following clip is already at the project tempo
     m.addItem (8, "Задать темп клипа..."_ru, ! many);
     m.addSeparator();
-    m.addItem (7, many ? "Удалить выбранные"_ru : "Удалить"_ru);
+    m.addItem (7, "Удалить"_ru);
 
     juce::Component::SafePointer<MainComponent> safe (this);
     m.showMenuAsync (juce::PopupMenu::Options().withTargetScreenArea (juce::Rectangle<int> (screenPos.x, screenPos.y, 1, 1)),
@@ -998,7 +1028,6 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
                                  break;
                              }
                              case 3: for (auto& c : group) c->start.store (c->start.load() - c->visibleStart()); eng.clipsChanged(); break;   // the visible part begins on bar 1
-                             case 4: safe->timelineView.snap = ! safe->timelineView.snap; break;
                              case 5:
                              {
                                  const bool newValue = ! clip->followTempo.load();
@@ -1027,7 +1056,14 @@ void MainComponent::showClipMenu (const std::shared_ptr<Track>& track, const std
                                      if (auto owner = safe->trackOf (c))
                                          eng.stretchClip (owner, c, eng.getBpm(), [safe] { if (safe != nullptr) safe->repaintTimeline(); });
                                  break;
-                             case 7: safe->deleteSelectedClips(); break;
+                             case 7:
+                                 if (! safe->timelineView.locked && safe->trackOf (clip) == track)
+                                 {
+                                     eng.removeClip (track, clip->id);
+                                     safe->timelineView.selected.erase (clip->id);
+                                     safe->refreshStrips();
+                                 }
+                                 break;
                              case 8:
                              {
                                  const double now = clip->original != nullptr && clip->original->fileBpm > 0.0 ? clip->original->fileBpm : eng.getBpm();
@@ -1394,13 +1430,13 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
         names.add (entry->getStringAttribute ("name"));
 
     juce::PopupMenu menu;
-    menu.addItem (1, "Сохранить пресет…"_ru);
-    menu.addItem (2, "Сохранить как пресет по умолчанию"_ru);
+    menu.addItem (1, "Save preset...");
+    menu.addItem (2, "Save as default preset");
     if (! names.isEmpty())
     {
         menu.addSeparator();
         for (int i = 0; i < names.size(); ++i)
-            menu.addItem (3 + i, names[i] == defaultPresetId ? "По умолчанию"_ru : names[i]);
+            menu.addItem (3 + i, names[i] == defaultPresetId ? "Default" : names[i]);
     }
 
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -1464,12 +1500,12 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
 
         if (result == 1)
         {
-            safe->askText ("Сохранить пресет"_ru, "Название"_ru, Library::uniqueName (names, "Пресет"_ru),
+            safe->askText ("Save preset", "Name", Library::uniqueName (names, "Preset"),
                 [safe, file, save] (const juce::String& name)
                 {
                     if (safe == nullptr)
                         return;
-                    if (name.equalsIgnoreCase (defaultPresetId) || name.equalsIgnoreCase ("По умолчанию"_ru))
+                    if (name.equalsIgnoreCase (defaultPresetId))
                     {
                         safe->say ("Для этого имени используется команда сохранения пресета по умолчанию"_ru);
                         return;
@@ -1489,8 +1525,8 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
                 storeDefault();
             else
                 juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
-                    .withTitle ("Пресет по умолчанию"_ru).withMessage ("Заменить пресет по умолчанию текущими настройками?"_ru)
-                    .withButton ("Заменить"_ru).withButton ("Отмена"_ru),
+                    .withTitle ("Default preset").withMessage ("Replace the default preset with the current settings?")
+                    .withButton ("Replace").withButton ("Cancel"),
                     [storeDefault] (int choice) { if (choice == 1) storeDefault(); });
         }
     });
@@ -2323,7 +2359,16 @@ namespace
     public:
         explicit QrPopup (const juce::String& u) : url (u)
         {
-            code = tcqr::encode (url.toStdString());
+            if (url.isNotEmpty())
+                code = tcqr::encode (url.toStdString());
+            address.setReadOnly (true);
+            address.setSelectAllWhenFocused (true);
+            address.setText (url, false);
+            address.setEnabled (url.isNotEmpty());
+            address.setTitle ("Адрес для телефона"_ru);
+            addAndMakeVisible (address);
+
+            copy.setEnabled (url.isNotEmpty());
             copy.setButtonText ("Скопировать ссылку"_ru);
             copy.setWantsKeyboardFocus (false);
             copy.onClick = [this]
@@ -2332,7 +2377,7 @@ namespace
                 copy.setButtonText ("Скопировано"_ru);
             };
             addAndMakeVisible (copy);
-            setSize (320, 410);
+            setSize (320, 430);
         }
 
         void paint (juce::Graphics& g) override
@@ -2362,32 +2407,37 @@ namespace
                 g.setColour (Pal::textDim);
                 g.drawText ("Нет адреса в сети"_ru, sq.toNearestInt(), juce::Justification::centred);
             }
-            g.setColour (Pal::textDim);
-            g.setFont (juce::FontOptions (12.0f));
-            g.drawText (url, r.removeFromTop (22), juce::Justification::centred, true);
         }
 
-        void resized() override { copy.setBounds (getLocalBounds().reduced (16).removeFromBottom (34)); }
+        void resized() override
+        {
+            auto area = getLocalBounds().reduced (16);
+            copy.setBounds (area.removeFromBottom (34));
+            area.removeFromBottom (8);
+            address.setBounds (area.removeFromBottom (30));
+        }
 
     private:
         juce::String url;
-        tcqr::Code code;
+        tcqr::Code code {};
+        juce::TextEditor address;
         juce::TextButton copy;
     };
 }
 
-void MainComponent::showQr()
+void MainComponent::showQr (juce::Rectangle<int> screenAnchor)
 {
     if (lyricsWindow == nullptr)
         createLyricsWindow();
     auto content = std::make_unique<QrPopup> (lyricsWindow->getPanel().phoneUrl());
-    juce::CallOutBox::launchAsynchronously (std::move (content), playerBar.getScreenBounds().withHeight (40), nullptr);
+    juce::CallOutBox::launchAsynchronously (std::move (content), screenAnchor, nullptr);
 }
 
 void MainComponent::createLyricsWindow()
 {
     lyricsWindow = std::make_unique<LyricsWindow> (engine);   // hidden until the T button is pressed; the phone page already works
     auto& panel = lyricsWindow->getPanel();
+    panel.onShowPhone = [this] (juce::Rectangle<int> anchor) { showQr (anchor); };
     panel.onSeek = [this] (double seconds) { seekTimeline (seconds); };
     panel.onRemote = [this] (const juce::String& command)
     {
@@ -3237,6 +3287,8 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     }
     if (key == juce::KeyPress::escapeKey)
     {
+        timelineView.cutTool = false;
+        cutButton.setToggleState (false, juce::dontSendNotification);
         timelineView.selected.clear();
         repaintTimeline();
         return true;
@@ -3906,7 +3958,14 @@ void MainComponent::setLocked (bool locked)
     timelineView.locked = locked;
     lockButton.setToggleState (locked, juce::dontSendNotification);
     if (locked)
+    {
         timelineView.selected.clear();
+        timelineView.cutTool = false;
+        cutButton.setToggleState (false, juce::dontSendNotification);
+    }
+    snapButton.setEnabled (! locked);
+    snapStep.setEnabled (! locked);
+    cutButton.setEnabled (! locked);
     for (auto* t : trackComponents)
         t->setLocked (locked);
     addTrackButton.setEnabled (! locked);

@@ -108,7 +108,7 @@ TrackComponent::TrackComponent (Engine& engineToUse, std::shared_ptr<Track> trac
 
     monoButton.setColours (Pal::accent.darker (0.5f), Pal::surface, Pal::accent, Pal::hairline, Pal::textDim);
     monoButton.setToggleState (track->mono.load(), juce::dontSendNotification);
-    monoButton.setButtonText (track->mono.load() ? "Моно"_ru : "Стерео"_ru);
+    monoButton.setButtonText (track->mono.load() ? "MONO" : "STEREO");
     monoButton.setTooltip ("дорожка в моно (один канал, меньше нагрузки, выход на один канал) или в стерео"_ru);
     monoButton.onClick = [this]
     {
@@ -207,7 +207,7 @@ void TrackComponent::refreshAll()
                                              : "Выход: "_ru + juce::String (pair * 2 + 1) + "-" + juce::String (pair * 2 + 2));
 
     monoButton.setToggleState (isMono, juce::dontSendNotification);
-    monoButton.setButtonText (isMono ? "Моно"_ru : "Стерео"_ru);
+    monoButton.setButtonText (isMono ? "MONO" : "STEREO");
     panSlider.setVisible (channel < 0);   // one output channel needs no pan
 
     resized();

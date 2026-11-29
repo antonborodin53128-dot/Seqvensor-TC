@@ -83,8 +83,8 @@ namespace
     {
     public:
         BuiltinBase (juce::String idText, juce::String nameText, juce::String descriptionText)
-            : juce::AudioPluginInstance (BusesProperties().withInput ("Вход"_ru, juce::AudioChannelSet::stereo(), true)
-                                                         .withOutput ("Выход"_ru, juce::AudioChannelSet::stereo(), true)),
+            : juce::AudioPluginInstance (BusesProperties().withInput ("Input", juce::AudioChannelSet::stereo(), true)
+                                                         .withOutput ("Output", juce::AudioChannelSet::stereo(), true)),
               id (std::move (idText)), name (std::move (nameText)), description (std::move (descriptionText))
         {
         }
@@ -177,8 +177,8 @@ namespace
     // only copies samples into a lock-free FIFO; all of its work happens in the editor.
     constexpr int kBands = 10;
     constexpr float kMinFreq = 10.0f, kMaxFreq = 30000.0f;
-    const juce::String kTypeNames[] = { "Колокол"_ru, "Нижняя полка"_ru, "Верхняя полка"_ru, "Срез НЧ"_ru, "Срез ВЧ"_ru, "Режекторный"_ru };
-    const juce::String kSlopeNames[] = { "12 дБ/окт."_ru, "24 дБ/окт."_ru, "36 дБ/окт."_ru, "48 дБ/окт."_ru };
+    const char* const kTypeNames[] = { "Bell", "Low Shelf", "High Shelf", "Low Cut", "High Cut", "Notch" };
+    const char* const kSlopeNames[] = { "12 dB/oct", "24 dB/oct", "36 dB/oct", "48 dB/oct" };
 
     struct Coef { float b0 = 1, b1 = 0, b2 = 0, a1 = 0, a2 = 0; };
 
@@ -335,7 +335,7 @@ namespace
             juce::AudioParameterChoice* slope = nullptr;
         };
 
-        EqPlugin() : BuiltinBase ("eq", "Эквалайзер"_ru, "Параметрический эквалайзер с анализатором спектра"_ru)
+        EqPlugin() : BuiltinBase ("eq", "Equalizer", "Parametric equalizer with spectrum analyzer")
         {
             for (int i = 0; i < kBands; ++i)
             {
@@ -350,12 +350,12 @@ namespace
                 b.freq = new juce::AudioParameterFloat (juce::ParameterID { id + "fr", 1 }, n + "Frequency", fr, 1000.0f,
                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
                     {
-                        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " кГц"_ru : juce::String (v, v < 100.0f ? 1 : 0) + " Гц"_ru;
+                        return v >= 1000.0f ? juce::String (v / 1000.0f, 2) + " kHz" : juce::String (v, v < 100.0f ? 1 : 0) + " Hz";
                     }));
                 b.gain = new juce::AudioParameterFloat (juce::ParameterID { id + "ga", 1 }, n + "Gain", juce::NormalisableRange<float> (-30.0f, 30.0f), 0.0f,
                     juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
                     {
-                        return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " дБ"_ru;
+                        return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " dB";
                     }));
                 juce::NormalisableRange<float> qr (0.1f, 40.0f);
                 qr.setSkewForCentre (1.0f);
@@ -371,7 +371,7 @@ namespace
             out = new juce::AudioParameterFloat (juce::ParameterID { "out", 1 }, "Output Gain", juce::NormalisableRange<float> (-24.0f, 24.0f), 0.0f,
                 juce::AudioParameterFloatAttributes().withStringFromValueFunction ([] (float v, int)
                 {
-                    return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " дБ"_ru;
+                    return (v > 0.0f ? "+" : "") + juce::String (v, 1) + " dB";
                 }));
             juce::AudioProcessor::addParameter (out);
         }
@@ -625,10 +625,10 @@ namespace
 
             g.setColour (accent);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText ("ЭКВАЛАЙЗЕР TC"_ru, header.withTrimmedLeft (16), juce::Justification::centredLeft);
+            g.drawText ("TC  EQUALIZER", header.withTrimmedLeft (16), juce::Justification::centredLeft);
             g.setColour (muted);
             g.setFont (12.0f);
-            g.drawText ("Выход"_ru, juce::Rectangle<int> (outS.getX() - 60, outS.getY(), 54, outS.getHeight()), juce::Justification::centredRight);
+            g.drawText ("Output", juce::Rectangle<int> (outS.getX() - 60, outS.getY(), 54, outS.getHeight()), juce::Justification::centredRight);
 
             auto gr = graph;
             g.setColour (juce::Colour (0xff0d0f13));
@@ -746,7 +746,7 @@ namespace
             {
                 g.setColour (muted);
                 g.setFont (13.0f);
-                g.drawText ("Двойной щелчок — добавить полосу, колесо — добротность, правая кнопка — тип"_ru,
+                g.drawText ("Double-click the graph to add a band  -  drag a point  -  mouse wheel = Q  -  right-click = type",
                             gr.toNearestInt().removeFromBottom (60).removeFromTop (30), juce::Justification::centred);
             }
             else
@@ -757,20 +757,20 @@ namespace
                 g.drawRoundedRectangle (panel.toFloat(), 8.0f, 1.0f);
                 g.setColour (accent);
                 g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-                g.drawText ("ПОЛОСА "_ru + juce::String (selected + 1), juce::Rectangle<int> (panel.getX() + 12, panel.getBottom() - 30, 110, 20),
+                g.drawText ("BAND " + juce::String (selected + 1), juce::Rectangle<int> (panel.getX() + 12, panel.getBottom() - 30, 110, 20),
                             juce::Justification::centredLeft);
                 g.setColour (muted);
                 g.setFont (11.0f);
                 const int labelY = panel.getY() + 6;
-                g.drawText ("ЧАСТОТА"_ru, juce::Rectangle<int> (freqS.getX(), labelY, freqS.getWidth(), 14), juce::Justification::centred);
-                g.drawText ("УСИЛЕНИЕ"_ru, juce::Rectangle<int> (gainS.getX(), labelY, gainS.getWidth(), 14), juce::Justification::centred);
+                g.drawText ("FREQ", juce::Rectangle<int> (freqS.getX(), labelY, freqS.getWidth(), 14), juce::Justification::centred);
+                g.drawText ("GAIN", juce::Rectangle<int> (gainS.getX(), labelY, gainS.getWidth(), 14), juce::Justification::centred);
                 g.drawText ("Q", juce::Rectangle<int> (qS.getX(), labelY, qS.getWidth(), 14), juce::Justification::centred);
             }
 
             g.setColour (muted);
             g.setFont (12.0f);
-            g.drawText ("Без задержки"_ru, footer.withTrimmedLeft (16), juce::Justification::centredLeft);
-            g.drawText ("Анализатор: до обработки"_ru + (mode == 0 ? " + после обработки"_ru : mode == 2 ? " (только после обработки)"_ru : mode == 3 ? " (выкл.)"_ru : juce::String()),
+            g.drawText ("Zero Latency", footer.withTrimmedLeft (16), juce::Justification::centredLeft);
+            g.drawText ("Analyzer input: pre-EQ" + juce::String (mode == 0 ? " + post-EQ" : mode == 2 ? " (post only)" : mode == 3 ? " (off)" : ""),
                         footer.withTrimmedRight (16), juce::Justification::centredRight);
         }
 
@@ -883,8 +883,17 @@ namespace
         bool panelVisible() const { return selected >= 0; }
         float currentRange() const { static const float r[] = { 6.0f, 12.0f, 18.0f, 30.0f }; return r[eq.rangeIndex.load() & 3]; }
 
-        float freqToX (float f) const { return graph.getX() + graph.getWidth() * std::log (f / kMinFreq) / std::log (kMaxFreq / kMinFreq); }
-        float xToFreq (float x) const { return kMinFreq * std::pow (kMaxFreq / kMinFreq, juce::jlimit (0.0f, 1.0f, (x - graph.getX()) / graph.getWidth())); }
+        static constexpr float graphMinHz = 20.0f, graphMaxHz = 20000.0f;
+        float freqToX (float f) const
+        {
+            const float hz = juce::jlimit (graphMinHz, graphMaxHz, f);
+            return graph.getX() + graph.getWidth() * std::log (hz / graphMinHz) / std::log (graphMaxHz / graphMinHz);
+        }
+        float xToFreq (float x) const
+        {
+            const float fraction = juce::jlimit (0.0f, 1.0f, (x - graph.getX()) / graph.getWidth());
+            return graphMinHz * std::pow (graphMaxHz / graphMinHz, fraction);
+        }
         float dbToY (float db) const { return graph.getCentreY() - db / currentRange() * (graph.getHeight() * 0.5f); }
         float yToDb (float y) const { return (graph.getCentreY() - y) / (graph.getHeight() * 0.5f) * currentRange(); }
         float specToY (float dbfs) const { return graph.getBottom() - (dbfs + 100.0f) / 100.0f * graph.getHeight(); }
@@ -940,7 +949,7 @@ namespace
             for (int t = 0; t < 6; ++t)
                 m.addItem (t + 1, kTypeNames[t], true, eq.bands[(size_t) i].type->getIndex() == t);
             m.addSeparator();
-            m.addItem (100, "Удалить полосу"_ru);
+            m.addItem (100, "Delete band");
             juce::Component::SafePointer<EqEditor> safe (this);
             m.showMenuAsync (juce::PopupMenu::Options(), [safe, i] (int r)
             {
@@ -977,9 +986,9 @@ namespace
 
         void refreshButtons()
         {
-            const juce::String modes[] = { "Спектр: до и после"_ru, "Спектр: до"_ru, "Спектр: после"_ru, "Спектр: выкл."_ru };
+            static const char* modes[] = { "Analyzer: Pre+Post", "Analyzer: Pre", "Analyzer: Post", "Analyzer: Off" };
             analyzerBtn.setButtonText (modes[eq.analyzerMode.load() & 3]);
-            rangeBtn.setButtonText (juce::String ((int) currentRange()) + " дБ"_ru);
+            rangeBtn.setButtonText (juce::String ((int) currentRange()) + " dB");
             repaint();
         }
 
@@ -991,12 +1000,14 @@ namespace
             const float binHz = (float) sr / (float) Fft::N;
             juce::Path p;
             bool started = false;
-            float prevBin = 1.0f;
-            for (int x = 0; x <= (int) graph.getWidth(); x += 2)
+            float prevBin = graphMinHz / binHz;
+            const int steps = juce::jmax (1, (int) std::ceil (graph.getWidth() / 2.0f));
+            for (int i = 0; i <= steps; ++i)
             {
-                const float f = xToFreq (graph.getX() + (float) x);
+                const float x = graph.getX() + graph.getWidth() * (float) i / (float) steps;
+                const float f = xToFreq (x);
                 const float bin = f / binHz;
-                if (bin < 1.0f || bin >= (float) db.size() - 1)
+                if (bin < 0.0f || bin >= (float) db.size() - 1)
                     continue;
                 float v = -200.0f;
                 const int lo = (int) std::floor (prevBin), hi = (int) std::ceil (bin);
@@ -1011,8 +1022,8 @@ namespace
                 prevBin = bin;
                 const float tilt = 4.5f * std::log2 (f / 1000.0f);   // pink-noise slope compensation
                 const float y = specToY (juce::jlimit (-100.0f, 0.0f, v + tilt));
-                if (! started) { p.startNewSubPath (graph.getX() + (float) x, y); started = true; }
-                else p.lineTo (graph.getX() + (float) x, y);
+                if (! started) { p.startNewSubPath (x, y); started = true; }
+                else p.lineTo (x, y);
             }
             if (! started)
                 return;
@@ -1104,7 +1115,7 @@ namespace
     // (without the Analog and Punch sections). Zero latency: feed-forward, peak detector, no look-ahead, no oversampling.
     // Threshold 0..-48 dB, Ratio 1..50, Attack 0.5..100 ms, Release in ms or in note lengths (1/64 .. 2 bars, from a BPM
     // value or from the host tempo), Output +-18 dB, Mix = dry/wet (parallel compression), Limiter = 0 dBFS safety ceiling.
-    const juce::String kRelNotes[] = { "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1 такт"_ru, "2 такта"_ru };
+    const char* const kRelNotes[] = { "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar", "2 Bar" };
     const double kRelBeats[] = { 1.0 / 16, 1.0 / 8, 1.0 / 4, 1.0 / 2, 1.0, 2.0, 4.0, 8.0 }; // in quarter notes
 
     class CompEditor;
@@ -1112,7 +1123,7 @@ namespace
     class CompPlugin : public BuiltinBase
     {
     public:
-        CompPlugin() : BuiltinBase ("comp", "Компрессор"_ru, "Гибридный компрессор без задержки"_ru)
+        CompPlugin() : BuiltinBase ("comp", "Compressor", "Hybrid compressor (zero latency)")
         {
             thresh = addLinear ("th", "Threshold", -48.0f, 0.0f, -18.0f);
             ratio = addFloat ("ra", "Ratio", 1.0f, 50.0f, 4.0f, 0.12f);
@@ -1120,14 +1131,14 @@ namespace
             release = addFloat ("re", "Release", 3.0f, 2000.0f, 120.0f, 0.1f);
             relNote = new juce::AudioParameterChoice (juce::ParameterID { "rn", 1 }, "Release Note", juce::StringArray { kRelNotes[0], kRelNotes[1], kRelNotes[2], kRelNotes[3], kRelNotes[4], kRelNotes[5], kRelNotes[6], kRelNotes[7] }, 3);
             juce::AudioProcessor::addParameter (relNote);
-            sync = new juce::AudioParameterChoice (juce::ParameterID { "sy", 1 }, "Sync", juce::StringArray { "МС"_ru, "УД/МИН"_ru, "ПРОЕКТ"_ru }, 0);
+            sync = new juce::AudioParameterChoice (juce::ParameterID { "sy", 1 }, "Sync", juce::StringArray { "MS", "BPM", "HOST" }, 0);
             juce::AudioProcessor::addParameter (sync);
-            bpm = addLinear ("bp", "УД/МИН"_ru, 20.0f, 300.0f, 120.0f);
-            output = addLinear ("ou", "Выход"_ru, -18.0f, 18.0f, 0.0f);
+            bpm = addLinear ("bp", "BPM", 20.0f, 300.0f, 120.0f);
+            output = addLinear ("ou", "Output", -18.0f, 18.0f, 0.0f);
             mix = addLinear ("mx", "Mix", 0.0f, 100.0f, 100.0f);
             limiter = new juce::AudioParameterBool (juce::ParameterID { "li", 1 }, "Limiter", false);
             juce::AudioProcessor::addParameter (limiter);
-            meter = new juce::AudioParameterChoice (juce::ParameterID { "me", 1 }, "Meter", juce::StringArray { "ВХ"_ru, "ПОД"_ru, "ВЫХ"_ru }, 1);
+            meter = new juce::AudioParameterChoice (juce::ParameterID { "me", 1 }, "Meter", juce::StringArray { "IN", "GR", "OUT" }, 1);
             juce::AudioProcessor::addParameter (meter);
         }
 
@@ -1251,14 +1262,14 @@ namespace
                 l.setFont (juce::FontOptions (13.0f, juce::Font::bold));
                 addAndMakeVisible (l);
             };
-            addKnob (thS, thL, "ПОРОГ"_ru);
-            addKnob (raS, raL, "ОТНОШЕНИЕ"_ru);
-            addKnob (atS, atL, "АТАКА"_ru);
-            addKnob (reS, reL, "СПАД"_ru);
-            addKnob (rnS, rnL, "СПАД"_ru);
-            addKnob (ouS, ouL, "ВЫХОД"_ru);
-            addKnob (mxS, mxL, "СМЕСЬ"_ru);
-            addKnob (bpS, bpL, "УД/МИН"_ru);
+            addKnob (thS, thL, "THRESHOLD");
+            addKnob (raS, raL, "RATIO");
+            addKnob (atS, atL, "ATTACK");
+            addKnob (reS, reL, "RELEASE");
+            addKnob (rnS, rnL, "RELEASE");
+            addKnob (ouS, ouL, "OUTPUT");
+            addKnob (mxS, mxL, "MIX");
+            addKnob (bpS, bpL, "BPM");
 
             thS.setRange (0.0, 48.0, 0.0);
             thS.setDoubleClickReturnValue (true, 18.0);
@@ -1276,12 +1287,12 @@ namespace
             mxA = std::make_unique<juce::SliderParameterAttachment> (*p.mix, mxS);
             bpA = std::make_unique<juce::SliderParameterAttachment> (*p.bpm, bpS);
 
-            thS.textFromValueFunction = [] (double v) { return juce::String (-v, 1) + " дБ"_ru; };
+            thS.textFromValueFunction = [] (double v) { return juce::String (-v, 1) + " dB"; };
             raS.textFromValueFunction = [] (double v) { return v < 1.05 ? juce::String ("1 : 1") : juce::String (v, 1) + " : 1"; };
-            atS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " мс"_ru; };
-            reS.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " с"_ru : juce::String ((int) v) + " мс"_ru; };
+            atS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " ms"; };
+            reS.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " s" : juce::String ((int) v) + " ms"; };
             rnS.textFromValueFunction = [] (double v) { return juce::String (kRelNotes[juce::jlimit (0, 7, (int) std::round (v))]); };
-            ouS.textFromValueFunction = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " дБ"_ru; };
+            ouS.textFromValueFunction = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " dB"; };
             mxS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " %"; };
             bpS.textFromValueFunction = [] (double v) { return juce::String (v, 1); };
             for (auto* s : { &thS, &raS, &atS, &reS, &rnS, &ouS, &mxS, &bpS })
@@ -1297,9 +1308,9 @@ namespace
                 b->setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
                 addAndMakeVisible (b);
             }
-            syncMs.setButtonText ("МС"_ru);
-            syncBpm.setButtonText ("УД/МИН"_ru);
-            syncHost.setButtonText ("ПРОЕКТ"_ru);
+            syncMs.setButtonText ("MS");
+            syncBpm.setButtonText ("BPM");
+            syncHost.setButtonText ("HOST");
             syncMs.onClick = [this] { setChoice (*plug.sync, 0); };
             syncBpm.onClick = [this] { setChoice (*plug.sync, 1); };
             syncHost.onClick = [this] { setChoice (*plug.sync, 2); };
@@ -1313,14 +1324,14 @@ namespace
                 b->setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
                 addAndMakeVisible (b);
             }
-            mIn.setButtonText ("ВХ"_ru);
-            mGr.setButtonText ("ПОД"_ru);
-            mOut.setButtonText ("ВЫХ"_ru);
+            mIn.setButtonText ("IN");
+            mGr.setButtonText ("GR");
+            mOut.setButtonText ("OUT");
             mIn.onClick = [this] { setChoice (*plug.meter, 0); };
             mGr.onClick = [this] { setChoice (*plug.meter, 1); };
             mOut.onClick = [this] { setChoice (*plug.meter, 2); };
 
-            limBtn.setButtonText ("ЛИМИТЕР"_ru);
+            limBtn.setButtonText ("LIMITER");
             limBtn.setClickingTogglesState (true);
             limBtn.setColour (juce::TextButton::buttonColourId, bg2);
             limBtn.setColour (juce::TextButton::buttonOnColourId, accent);
@@ -1338,7 +1349,7 @@ namespace
             g.fillAll (bg);
             g.setColour (text_);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText ("КОМПРЕССОР"_ru, 16, 8, 200, 26, juce::Justification::centredLeft);
+            g.drawText ("COMPRESSOR", 16, 8, 200, 26, juce::Justification::centredLeft);
 
             // VU face
             auto f = meterArea.toFloat();
@@ -1377,7 +1388,7 @@ namespace
             }
             g.setColour (juce::Colour (0xff2b2417));
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
-            g.drawText (mode == 1 ? "ПОДАВЛЕНИЕ, дБ"_ru : (mode == 0 ? "ВХОД, дБ"_ru : "ВЫХОД, дБ"_ru),
+            g.drawText (mode == 1 ? "GAIN REDUCTION  dB" : (mode == 0 ? "INPUT  dB" : "OUTPUT  dB"),
                         meterArea.withTrimmedTop (meterArea.getHeight() / 2).withTrimmedBottom (meterArea.getHeight() / 4 - 6), juce::Justification::centred);
 
             // needle
@@ -1397,7 +1408,7 @@ namespace
             g.setColour (muted);
             g.setFont (juce::FontOptions (12.0f));
             const float shownDb = mode == 1 ? grShown : juce::Decibels::gainToDecibels (mode == 0 ? inShown : outShown, -60.0f);
-            g.drawText (juce::String (shownDb, 1) + " дБ"_ru, juce::Rectangle<int> (meterArea.getX(), meterArea.getBottom() + 4, meterArea.getWidth(), 16), juce::Justification::centred);
+            g.drawText (juce::String (shownDb, 1) + " dB", juce::Rectangle<int> (meterArea.getX(), meterArea.getBottom() + 4, meterArea.getWidth(), 16), juce::Justification::centred);
         }
 
         void resized() override
@@ -1505,15 +1516,15 @@ namespace
     public:
         static constexpr float kHysteresis = 4.0f;   // dB between opening and closing, fixed: it only keeps the tail of a note from chattering
 
-        GatePlugin() : BuiltinBase ("gate", "Гейт"_ru, "Шумовой гейт без задержки"_ru)
+        GatePlugin() : BuiltinBase ("gate", "Gate", "Noise gate (zero latency)")
         {
             thresh = addLinear ("th", "Threshold", -80.0f, 0.0f, -45.0f);
             range = addLinear ("rg", "Range", -100.0f, 0.0f, -100.0f);
             attack = addFloat ("at", "Attack", 0.05f, 50.0f, 0.5f, 0.1f);
             hold = addFloat ("ho", "Hold", 0.0f, 1000.0f, 80.0f, 0.15f);
             release = addFloat ("re", "Release", 5.0f, 3000.0f, 150.0f, 0.1f);
-            lowCut = addFloat ("lc", "Срез НЧ"_ru, 20.0f, 2000.0f, 20.0f, 0.1f);
-            highCut = addFloat ("hc", "Срез ВЧ"_ru, 500.0f, 20000.0f, 20000.0f, 0.3f);
+            lowCut = addFloat ("lc", "Low Cut", 20.0f, 2000.0f, 20.0f, 0.1f);
+            highCut = addFloat ("hc", "High Cut", 500.0f, 20000.0f, 20000.0f, 0.3f);
             ratio = addFloat ("ra", "Ratio", 1.5f, 100.0f, 10.0f, 0.1f);
         }
 
@@ -1612,19 +1623,19 @@ namespace
         explicit GateEditor (GatePlugin& p) : juce::AudioProcessorEditor (p), plug (p)
         {
             setSize (760, 500);
-            addRow (atS, atL, "АТАКА"_ru, *p.attack, atA);
-            addRow (hoS, hoL, "УДЕРЖАНИЕ"_ru, *p.hold, hoA);
-            addRow (reS, reL, "СПАД"_ru, *p.release, reA);
-            addRow (thS, thL, "ПОРОГ"_ru, *p.thresh, thA);
-            addRow (raS, raL, "ОТНОШЕНИЕ"_ru, *p.ratio, raA);
-            addRow (rgS, rgL, "ДИАПАЗОН"_ru, *p.range, rgA);
-            addRow (lcS, lcL, "СРЕЗ НЧ ДЕТЕКТОРА"_ru, *p.lowCut, lcA);
-            addRow (hcS, hcL, "СРЕЗ ВЧ ДЕТЕКТОРА"_ru, *p.highCut, hcA);
+            addRow (atS, atL, "ATTACK", *p.attack, atA);
+            addRow (hoS, hoL, "HOLD", *p.hold, hoA);
+            addRow (reS, reL, "RELEASE", *p.release, reA);
+            addRow (thS, thL, "THRESHOLD", *p.thresh, thA);
+            addRow (raS, raL, "RATIO", *p.ratio, raA);
+            addRow (rgS, rgL, "RANGE", *p.range, rgA);
+            addRow (lcS, lcL, "KEY LOW CUT", *p.lowCut, lcA);
+            addRow (hcS, hcL, "KEY HIGH CUT", *p.highCut, hcA);
 
-            auto ms = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " с"_ru : (v < 10.0 ? juce::String (v, 2) : juce::String (v, 0)) + " мс"_ru; };
-            auto hz = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 1) + " кГц"_ru : juce::String ((int) v) + " Гц"_ru; };
-            thS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " дБ"_ru; };
-            rgS.textFromValueFunction = [] (double v) { return juce::String (-v, 1) + " дБ"_ru; };
+            auto ms = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " s" : (v < 10.0 ? juce::String (v, 2) : juce::String (v, 0)) + " ms"; };
+            auto hz = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 1) + " kHz" : juce::String ((int) v) + " Hz"; };
+            thS.textFromValueFunction = [] (double v) { return juce::String (v, 1) + " dB"; };
+            rgS.textFromValueFunction = [] (double v) { return juce::String (-v, 1) + " dB"; };
             raS.textFromValueFunction = [] (double v) { return v >= 99.0 ? juce::String ("1:inf") : "1:" + juce::String (v, 1); };
             atS.textFromValueFunction = ms;
             hoS.textFromValueFunction = ms;
@@ -1642,14 +1653,14 @@ namespace
             g.fillAll (bg);
             g.setColour (text_);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText ("ГЕЙТ"_ru, 20, 10, 120, 28, juce::Justification::centredLeft);
+            g.drawText ("GATE", 20, 10, 120, 28, juce::Justification::centredLeft);
 
             const bool o = plug.isOpen.load();
             g.setColour (o ? juce::Colour (0xff4cd964) : juce::Colour (0xff3a4152));
             g.fillEllipse (110.0f, 18.0f, 12.0f, 12.0f);
             g.setColour (muted);
             g.setFont (juce::FontOptions (12.0f));
-            g.drawText (o ? "ОТКРЫТ"_ru : "ЗАКРЫТ"_ru, 128, 10, 70, 28, juce::Justification::centredLeft);
+            g.drawText (o ? "OPEN" : "CLOSED", 128, 10, 70, 28, juce::Justification::centredLeft);
 
             paintTransfer (g);
             paintKeyFilter (g);
@@ -1807,7 +1818,7 @@ namespace
             }
             g.setColour (muted);
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText ("ФИЛЬТР ДЕТЕКТОРА, дБ"_ru, juce::Rectangle<float> (r.getX() + 4.0f, r.getY() + 1.0f, 120.0f, 12.0f), juce::Justification::centredLeft);
+            g.drawText ("KEY FILTER (dB)", juce::Rectangle<float> (r.getX() + 4.0f, r.getY() + 1.0f, 120.0f, 12.0f), juce::Justification::centredLeft);
         }
 
         void paintTransfer (juce::Graphics& g)
@@ -1845,8 +1856,8 @@ namespace
             g.fillRect (m2.withHeight (juce::jlimit (0.0f, 1.0f, -grShown / 100.0f) * m2.getHeight()));
             g.setColour (muted);
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText ("ВХ"_ru, m.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
-            g.drawText ("ПОД"_ru, m2.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
+            g.drawText ("IN", m.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
+            g.drawText ("GR", m2.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
 
             // reference diagonal
             g.setColour (juce::Colour (0xff4a5163));
@@ -1874,7 +1885,7 @@ namespace
             g.fillPath (grip);
             g.setColour (text_);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText (juce::String (th, 1) + " дБ"_ru, juce::Rectangle<float> (X (th) - 30.0f, plot.getBottom() - 18.0f, 60.0f, 14.0f), juce::Justification::centred);
+            g.drawText (juce::String (th, 1) + " dB", juce::Rectangle<float> (X (th) - 30.0f, plot.getBottom() - 18.0f, 60.0f, 14.0f), juce::Justification::centred);
 
             // live point
             const float outDb = inDb + grShown;
@@ -1883,7 +1894,7 @@ namespace
 
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f));
-            g.drawText ("ВХОД, дБ"_ru, juce::Rectangle<float> (plot.getX(), plot.getBottom() + 2.0f, plot.getWidth(), 14.0f), juce::Justification::centredRight);
+            g.drawText ("INPUT (dB)", juce::Rectangle<float> (plot.getX(), plot.getBottom() + 2.0f, plot.getWidth(), 14.0f), juce::Justification::centredRight);
         }
 
         void addRow (juce::Slider& s, juce::Label& l, const juce::String& text, juce::RangedAudioParameter& prm, std::unique_ptr<juce::SliderParameterAttachment>& att)
@@ -1932,14 +1943,14 @@ namespace
     class ReverbPlugin : public BuiltinBase
     {
     public:
-        ReverbPlugin() : BuiltinBase ("reverb", "Ревербератор"_ru, "Алгоритмический ревербератор без задержки"_ru)
+        ReverbPlugin() : BuiltinBase ("reverb", "Reverb", "Vintage-style algorithmic reverb (no latency)")
         {
-            mode = new juce::AudioParameterChoice (juce::ParameterID { "mo", 1 }, "Режим"_ru, juce::StringArray { "Зал"_ru, "Пластина"_ru, "Комната"_ru }, 0);
+            mode = new juce::AudioParameterChoice (juce::ParameterID { "mo", 1 }, "Mode", juce::StringArray { "Hall", "Plate", "Room" }, 0);
             juce::AudioProcessor::addParameter (mode);
             preDelay = addFloat ("pd", "Pre-Delay", 0.0f, 500.0f, 20.0f, 0.1f);
             decay = addFloat ("de", "Decay", 0.2f, 20.0f, 2.5f, 0.15f);
-            lowCut = addFloat ("lc", "Срез НЧ"_ru, 20.0f, 1000.0f, 100.0f, 0.1f);
-            highCut = addFloat ("hc", "Срез ВЧ"_ru, 1000.0f, 20000.0f, 10000.0f, 0.3f);
+            lowCut = addFloat ("lc", "Low Cut", 20.0f, 1000.0f, 100.0f, 0.1f);
+            highCut = addFloat ("hc", "High Cut", 1000.0f, 20000.0f, 10000.0f, 0.3f);
             damping = addLinear ("da", "Damping", 0.0f, 100.0f, 50.0f);
             tone = addLinear ("to", "Tone", -12.0f, 12.0f, 0.0f);
             mix = addLinear ("mx", "Mix", 0.0f, 100.0f, 25.0f);
@@ -2009,23 +2020,23 @@ namespace
         explicit ReverbEditor (ReverbPlugin& p) : juce::AudioProcessorEditor (p), plug (p)
         {
             setSize (620, 330);
-            addKnob (pdS, pdL, "ПРЕДЗАДЕРЖКА"_ru, *p.preDelay, pdA);
-            addKnob (deS, deL, "ЗАТУХАНИЕ"_ru, *p.decay, deA);
-            addKnob (lcS, lcL, "СРЕЗ НЧ"_ru, *p.lowCut, lcA);
-            addKnob (hcS, hcL, "СРЕЗ ВЧ"_ru, *p.highCut, hcA);
-            addKnob (daS, daL, "ДЕМПФИРОВАНИЕ"_ru, *p.damping, daA);
-            addKnob (toS, toL, "ТОН"_ru, *p.tone, toA);
-            addKnob (mxS, mxL, "СМЕСЬ"_ru, *p.mix, mxA);
-            pdS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " мс"_ru; };
-            deS.textFromValueFunction = [] (double v) { return juce::String (v, 2) + " с"_ru; };
-            lcS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " Гц"_ru; };
-            hcS.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 1) + " кГц"_ru : juce::String ((int) v) + " Гц"_ru; };
+            addKnob (pdS, pdL, "PRE-DELAY", *p.preDelay, pdA);
+            addKnob (deS, deL, "DECAY", *p.decay, deA);
+            addKnob (lcS, lcL, "LOW CUT", *p.lowCut, lcA);
+            addKnob (hcS, hcL, "HIGH CUT", *p.highCut, hcA);
+            addKnob (daS, daL, "DAMPING", *p.damping, daA);
+            addKnob (toS, toL, "TONE", *p.tone, toA);
+            addKnob (mxS, mxL, "MIX", *p.mix, mxA);
+            pdS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " ms"; };
+            deS.textFromValueFunction = [] (double v) { return juce::String (v, 2) + " s"; };
+            lcS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " Hz"; };
+            hcS.textFromValueFunction = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 1) + " kHz" : juce::String ((int) v) + " Hz"; };
             daS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " %"; };
-            toS.textFromValueFunction = [] (double v) { return std::abs (v) < 0.05 ? "РОВНО"_ru : (v < 0 ? "ТЕМНЕЕ "_ru : "ЯРЧЕ "_ru) + juce::String (std::abs (v), 1); };
+            toS.textFromValueFunction = [] (double v) { return std::abs (v) < 0.05 ? juce::String ("FLAT") : (v < 0 ? "DARK " : "BRIGHT ") + juce::String (std::abs (v), 1); };
             mxS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " %"; };
             for (auto* s : { &pdS, &deS, &lcS, &hcS, &daS, &toS, &mxS })
                 s->updateText();
-            const juce::String names[3] = { "ЗАЛ"_ru, "ПЛАСТИНА"_ru, "КОМНАТА"_ru };
+            const char* names[3] = { "HALL", "PLATE", "ROOM" };
             for (int i = 0; i < 3; ++i)
             {
                 auto& b = modeBtn[i];
@@ -2046,7 +2057,7 @@ namespace
             g.fillAll (bg);
             g.setColour (text_);
             g.setFont (juce::FontOptions (16.0f, juce::Font::bold));
-            g.drawText ("РЕВЕРБЕРАТОР"_ru, 16, 8, 200, 26, juce::Justification::centredLeft);
+            g.drawText ("REVERB", 16, 8, 200, 26, juce::Justification::centredLeft);
 
             // decay preview. The time axis is fixed (square-root scale, 0 .. 20.5 s), so Pre-Delay only moves where the tail
             // starts and Decay only changes how long it is. The fill density shows Damping: dense = dark tail (highs die fast).
@@ -2071,7 +2082,7 @@ namespace
                 g.setColour (juce::Colour (0xff1f2430));
                 g.drawVerticalLine ((int) X (t), r.getY() + 4.0f, r.getBottom() - 16.0f);
                 g.setColour (juce::Colour (0xff5b6478));
-                g.drawText (t < 1.0f ? juce::String ((int) (t * 1000)) + " мс"_ru : juce::String ((int) t) + " с"_ru,
+                g.drawText (t < 1.0f ? juce::String ((int) (t * 1000)) + " ms" : juce::String ((int) t) + " s",
                             juce::Rectangle<float> (X (t) - 20.0f, r.getBottom() - 15.0f, 40.0f, 12.0f), juce::Justification::centred);
             }
 
@@ -2109,7 +2120,7 @@ namespace
 
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f));
-            g.drawText ("RT60 " + juce::String (rt, 2) + " с   ·   предзадержка "_ru + juce::String ((int) std::round (pre * 1000.0f)) + " мс   ·   демпфирование "_ru + juce::String ((int) std::round (damp * 100.0f)) + " %",
+            g.drawText ("RT60 " + juce::String (rt, 2) + " s   -   pre-delay " + juce::String ((int) std::round (pre * 1000.0f)) + " ms   -   damping " + juce::String ((int) std::round (damp * 100.0f)) + " %",
                         graphArea.reduced (10, 2), juce::Justification::topRight);
         }
 
@@ -2169,7 +2180,7 @@ namespace
     class OverdrivePlugin : public BuiltinBase
     {
     public:
-        OverdrivePlugin() : BuiltinBase ("od808", "Овердрайв 808"_ru, "Педаль овердрайва с подъёмом средних частот"_ru)
+        OverdrivePlugin() : BuiltinBase ("od808", "808 Overdrive", "Mid-hump overdrive pedal (zero latency)")
         {
             drive = addLinear ("dr", "Drive", 0.0f, 100.0f, 40.0f);
             tone = addLinear ("to", "Tone", 0.0f, 100.0f, 50.0f);
@@ -2235,8 +2246,8 @@ namespace
         explicit OverdriveEditor (OverdrivePlugin& p) : juce::AudioProcessorEditor (p), plug (p)
         {
             setSize (340, 480);
-            addKnob (drS, drL, "ПЕРЕГРУЗ"_ru, *p.drive, drA);
-            addKnob (toS, toL, "ТОН"_ru, *p.tone, toA);
+            addKnob (drS, drL, "DRIVE", *p.drive, drA);
+            addKnob (toS, toL, "TONE", *p.tone, toA);
             drS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v / 10.0)); };
             toS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v / 10.0)); };
             for (auto* s : { &drS, &toS })
@@ -2268,7 +2279,7 @@ namespace
             g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
             g.drawText ("808", juce::Rectangle<int> (0, 292, getWidth(), 40), juce::Justification::centred);
             g.setFont (juce::FontOptions (15.0f, juce::Font::bold));
-            g.drawText ("ОВЕРДРАЙВ"_ru, juce::Rectangle<int> (0, 326, getWidth(), 20), juce::Justification::centred);
+            g.drawText ("OVERDRIVE", juce::Rectangle<int> (0, 326, getWidth(), 20), juce::Justification::centred);
 
             // LED and foot switch (the pedal's own switch: a short cross-fade, never clicks)
             const bool o = plug.on->get();
@@ -2289,7 +2300,7 @@ namespace
             g.drawEllipse (fs.reduced (14.0f), 1.5f);
             g.setColour (juce::Colour (0xffd7e8d7));
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText (o ? "ВКЛ. — нажмите, чтобы выключить"_ru : "ВЫКЛ. — нажмите, чтобы включить"_ru, juce::Rectangle<int> (0, 452, getWidth(), 14), juce::Justification::centred);
+            g.drawText (o ? "ON  -  click to bypass" : "BYPASSED  -  click to turn on", juce::Rectangle<int> (0, 452, getWidth(), 14), juce::Justification::centred);
         }
 
         void mouseDown (const juce::MouseEvent& e) override
@@ -2358,12 +2369,12 @@ namespace
         static constexpr int kScenes = 4;
         static constexpr int kSmooth = 29;
 
-        AmpPlugin() : BuiltinBase ("amp", "Усилитель"_ru, "Гитарный усилитель, кабинет и педали с четырьмя сценами"_ru)
+        AmpPlugin() : BuiltinBase ("amp", "Amp", "Guitar amplifier, cabinet and pedals with four scenes (zero latency)")
         {
             // ---- amplifier
-            model = addChoice ("md", "Усилитель"_ru, { "TWN · чистый"_ru, "RLD · чистый"_ru, "MRS · кранч"_ru, "VX · кранч"_ru, "PVY · перегруз"_ru, "MB · перегруз"_ru }, 2);
-            cab = addChoice ("cb", "Cabinet", { "Выкл."_ru, "1x12", "2x12", "4x12" }, 3);
-            input = addLinear ("in", "Вход"_ru, -12.0f, 12.0f, 0.0f);
+            model = addChoice ("md", "Amp", { "TWN Clean", "RLD Clean", "MRS Crunch", "VX Crunch", "PVY Dist", "MB Dist" }, 2);
+            cab = addChoice ("cb", "Cabinet", { "Off", "1x12", "2x12", "4x12" }, 3);
+            input = addLinear ("in", "Input", -12.0f, 12.0f, 0.0f);
             gain = addLinear ("ga", "Gain", 0.0f, 100.0f, 50.0f);
             bass = addLinear ("ba", "Bass", 0.0f, 100.0f, 50.0f);
             mid = addLinear ("mi", "Mid", 0.0f, 100.0f, 50.0f);
@@ -2402,7 +2413,7 @@ namespace
             delayTone = addLinear ("dlk", "Delay tone", 0.0f, 100.0f, 60.0f);
 
             reverbOn = addSwitch ("rvo", "Reverb on");
-            reverbType = addChoice ("rvt", "Reverb type", { "Зал"_ru, "Пластина"_ru, "Комната"_ru }, 0);
+            reverbType = addChoice ("rvt", "Reverb type", { "Hall", "Plate", "Room" }, 0);
             reverbDecay = addLinear ("rvd", "Reverb decay", 0.3f, 8.0f, 2.2f);
             reverbMix = addLinear ("rvm", "Reverb mix", 0.0f, 100.0f, 25.0f);
             reverbTone = addLinear ("rvk", "Reverb tone", 0.0f, 100.0f, 50.0f);
@@ -2410,7 +2421,7 @@ namespace
             loopP = addSwitch ("lp", "FX loop");
 
             // ---- not part of a scene: who plays this amp, and which scene is active
-            guitarist = addChoice ("gt", "Гитарист"_ru, { "1", "2", "3", "4" }, 0);
+            guitarist = addChoice ("gt", "Guitarist", { "1", "2", "3", "4" }, 0);
             sceneP = new juce::AudioParameterInt (juce::ParameterID { "sc", 1 }, "Scene", 0, kScenes - 1, 0);
             juce::AudioProcessor::addParameter (sceneP);
             sceneParamCount = getParameters().size();   // everything added so far, except the last two, belongs to a scene
@@ -2418,7 +2429,7 @@ namespace
             // smart noise gate: belongs to the guitar, not to a scene
             gateOn = new juce::AudioParameterBool (juce::ParameterID { "gto", 1 }, "Gate on", false);
             juce::AudioProcessor::addParameter (gateOn);
-            gateThr = addLinear ("gtt", "Порог гейта"_ru, -80.0f, -20.0f, -55.0f);
+            gateThr = addLinear ("gtt", "Gate threshold", -80.0f, -20.0f, -55.0f);
 
             smP = { input, gain, bass, mid, treble, presence, master, driveAmt, driveTone, driveLevel, compSens, compLevel,
                     eqBand[0], eqBand[1], eqBand[2], eqBand[3], eqBand[4], eqBand[5], eqBand[6], eqBand[7],
@@ -2477,7 +2488,7 @@ namespace
         void setSceneName (int i, const juce::String& n) { sceneName[juce::jlimit (0, kScenes - 1, i)] = n.trim().isEmpty() ? juce::String (i + 1) : n.trim(); }
         int guitaristSlot() const { return guitarist->getIndex(); }
         juce::String guitaristName() const { return guitarName; }
-        void setGuitaristName (const juce::String& n) { guitarName = n.trim().isEmpty() ? juce::String ("Гитарист"_ru) : n.trim(); }
+        void setGuitaristName (const juce::String& n) { guitarName = n.trim().isEmpty() ? juce::String ("Guitarist") : n.trim(); }
 
         void getStateInformation (juce::MemoryBlock& dest) override
         {
@@ -2678,7 +2689,7 @@ namespace
 
         void buildDefaultScenes()
         {
-            sceneName[0] = "Чистый"_ru; sceneName[1] = "Кранч"_ru; sceneName[2] = "Соло"_ru; sceneName[3] = "Эмбиент"_ru;
+            sceneName[0] = "Clean"; sceneName[1] = "Crunch"; sceneName[2] = "Solo"; sceneName[3] = "Ambient";
 
             // 1 Clean: bright clean amp with a little room
             put (0, model, 0); put (0, cab, 2); put (0, gain, 35); put (0, bass, 55); put (0, mid, 45); put (0, treble, 60);
@@ -2768,14 +2779,14 @@ namespace
                 b.onClick = [this, i] { plug.setScene (i); };
                 b.onRename = [this, i]
                 {
-                    askName ("Сцена "_ru + juce::String (i + 1), plug.getSceneName (i), [this, i] (const juce::String& t) { plug.setSceneName (i, t); refresh(); });
+                    askName ("Scene " + juce::String (i + 1), plug.getSceneName (i), [this, i] (const juce::String& t) { plug.setSceneName (i, t); refresh(); });
                 };
-                b.setTooltip ("Щелчок — выбрать сцену, правая кнопка — переименовать. Изменения сохраняются в активной сцене."_ru);
+                b.setTooltip ("Click: switch to this scene. Right click: rename. Every change of a knob is kept in the active scene.");
                 addAndMakeVisible (b);
             }
 
             // ---- amplifier
-            const juce::String modelNames[6] = { "TWN · чистый"_ru, "RLD · чистый"_ru, "MRS · кранч"_ru, "VX · кранч"_ru, "PVY · перегруз"_ru, "MB · перегруз"_ru };
+            const char* modelNames[6] = { "TWN Clean", "RLD Clean", "MRS Crunch", "VX Crunch", "PVY Dist", "MB Dist" };
             for (int i = 0; i < 6; ++i)
             {
                 styleButton (modelBtn[i]);
@@ -2783,7 +2794,7 @@ namespace
                 modelBtn[i].onClick = [this, i] { setChoice (*plug.model, i); };
                 addAndMakeVisible (modelBtn[i]);
             }
-            const juce::String cabNames[4] = { "БЕЗ КАБ."_ru, "1x12", "2x12", "4x12" };
+            const char* cabNames[4] = { "NO CAB", "1x12", "2x12", "4x12" };
             for (int i = 0; i < 4; ++i)
             {
                 styleButton (cabBtn[i]);
@@ -2793,8 +2804,9 @@ namespace
             }
             styleButton (gateBtn);
             gateBtn.setClickingTogglesState (true);
-            gateBtn.setButtonText ("ШУМОВОЙ ГЕЙТ"_ru);
-            gateBtn.setTooltip ("Гейт слушает чистый сигнал гитары и убирает шум в паузах. Установите порог чуть выше шума при заглушённых струнах. Настройка общая для всех сцен."_ru);
+            gateBtn.setButtonText ("NOISE GATE");
+            gateBtn.setTooltip ("Smart noise gate: listens to the clean guitar in front of the amp and mutes the hiss of the gain when you stop playing. "
+                                "Set the threshold just above the noise of your guitar (strings muted). Zero latency. Not part of a scene.");
             gateBtnA = std::make_unique<juce::ButtonParameterAttachment> (*plug.gateOn, gateBtn);
             addAndMakeVisible (gateBtn);
             gateThrS.setSliderStyle (juce::Slider::LinearHorizontal);
@@ -2803,37 +2815,38 @@ namespace
             gateThrS.setColour (juce::Slider::trackColourId, accent.withAlpha (0.5f));
             gateThrS.setColour (juce::Slider::textBoxTextColourId, text_);
             gateThrS.setColour (juce::Slider::textBoxOutlineColourId, juce::Colours::transparentBlack);
-            gateThrS.setTooltip ("Порог гейта"_ru);
+            gateThrS.setTooltip ("Gate threshold");
             addAndMakeVisible (gateThrS);
             gateThrA = std::make_unique<juce::SliderParameterAttachment> (*plug.gateThr, gateThrS);
-            gateThrS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " дБ"_ru; };
+            gateThrS.textFromValueFunction = [] (double v) { return juce::String ((int) std::round (v)) + " dB"; };
             gateThrS.updateText();
 
             styleButton (loopBtn);
             loopBtn.onClick = [this] { plug.loopP->beginChangeGesture(); *plug.loopP = ! plug.loopP->get(); plug.loopP->endChangeGesture(); };
-            loopBtn.setTooltip ("Размещает хорус, дилей и ревербератор перед усилителем или в его петле эффектов. Петля подходит для усилителя с перегрузом."_ru);
+            loopBtn.setTooltip ("Where chorus, delay and reverb sit: in front of the amp, or in its effects loop (after the pre-amp, before the power amp). "
+                                "The loop is the right place when the amp itself distorts.");
             addAndMakeVisible (loopBtn);
 
             auto tenth = [] (double v) { return juce::String (v / 10.0, 1); };
-            auto dB = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " дБ"_ru; };
-            auto hz = [] (double v) { return juce::String (v, 1) + " Гц"_ru; };
-            auto sec = [] (double v) { return juce::String (v, 1) + " с"_ru; };
+            auto dB = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " dB"; };
+            auto hz = [] (double v) { return juce::String (v, 1) + " Hz"; };
+            auto sec = [] (double v) { return juce::String (v, 1) + " s"; };
 
-            ampKnobs = { addKnob ("ВХОД"_ru, *plug.input, dB), addKnob ("УСИЛЕНИЕ"_ru, *plug.gain, tenth), addKnob ("НИЗКИЕ"_ru, *plug.bass, tenth),
-                         addKnob ("СРЕДНИЕ"_ru, *plug.mid, tenth), addKnob ("ВЫСОКИЕ"_ru, *plug.treble, tenth), addKnob ("ПРИСУТСТВИЕ"_ru, *plug.presence, tenth),
-                         addKnob ("ОБЩИЙ"_ru, *plug.master, dB) };
+            ampKnobs = { addKnob ("INPUT", *plug.input, dB), addKnob ("GAIN", *plug.gain, tenth), addKnob ("BASS", *plug.bass, tenth),
+                         addKnob ("MID", *plug.mid, tenth), addKnob ("TREBLE", *plug.treble, tenth), addKnob ("PRESENCE", *plug.presence, tenth),
+                         addKnob ("MASTER", *plug.master, dB) };
 
             // ---- pedals, in the order of the signal path
-            setupPedal (pedals[0], "ПЕРЕГРУЗ"_ru, *plug.driveOn, { addKnob ("ПЕРЕГРУЗ"_ru, *plug.driveAmt, tenth), addKnob ("ТОН"_ru, *plug.driveTone, tenth),
-                                                              addKnob ("УРОВЕНЬ"_ru, *plug.driveLevel, dB) });
-            setupPedal (pedals[1], "КОМПР."_ru, *plug.compOn, { addKnob ("СУСТЕЙН"_ru, *plug.compSens, tenth), addKnob ("УРОВЕНЬ"_ru, *plug.compLevel, dB) });
-            setupPedal (pedals[2], "ЭКВ."_ru, *plug.eqOn, {});
-            setupPedal (pedals[3], "ХОРУС"_ru, *plug.chorusOn, { addKnob ("СКОРОСТЬ"_ru, *plug.chorusRate, hz), addKnob ("ГЛУБИНА"_ru, *plug.chorusDepth, tenth),
-                                                                addKnob ("СМЕСЬ"_ru, *plug.chorusMix, tenth) });
-            setupPedal (pedals[4], "ДИЛЕЙ"_ru, *plug.delayOn, { addKnob ("ОБР. СВЯЗЬ"_ru, *plug.delayFb, tenth), addKnob ("СМЕСЬ"_ru, *plug.delayMix, tenth),
-                                                              addKnob ("ТОН"_ru, *plug.delayTone, tenth) });
-            setupPedal (pedals[5], "РЕВЕРБЕРАТОР"_ru, *plug.reverbOn, { addKnob ("ЗАТУХАНИЕ"_ru, *plug.reverbDecay, sec), addKnob ("СМЕСЬ"_ru, *plug.reverbMix, tenth),
-                                                                addKnob ("ТОН"_ru, *plug.reverbTone, tenth) });
+            setupPedal (pedals[0], "DRIVE", *plug.driveOn, { addKnob ("DRIVE", *plug.driveAmt, tenth), addKnob ("TONE", *plug.driveTone, tenth),
+                                                              addKnob ("LEVEL", *plug.driveLevel, dB) });
+            setupPedal (pedals[1], "COMP", *plug.compOn, { addKnob ("SUSTAIN", *plug.compSens, tenth), addKnob ("LEVEL", *plug.compLevel, dB) });
+            setupPedal (pedals[2], "EQ", *plug.eqOn, {});
+            setupPedal (pedals[3], "CHORUS", *plug.chorusOn, { addKnob ("RATE", *plug.chorusRate, hz), addKnob ("DEPTH", *plug.chorusDepth, tenth),
+                                                                addKnob ("MIX", *plug.chorusMix, tenth) });
+            setupPedal (pedals[4], "DELAY", *plug.delayOn, { addKnob ("FEEDBACK", *plug.delayFb, tenth), addKnob ("MIX", *plug.delayMix, tenth),
+                                                              addKnob ("TONE", *plug.delayTone, tenth) });
+            setupPedal (pedals[5], "REVERB", *plug.reverbOn, { addKnob ("DECAY", *plug.reverbDecay, sec), addKnob ("MIX", *plug.reverbMix, tenth),
+                                                                addKnob ("TONE", *plug.reverbTone, tenth) });
 
             // EQ: eight faders
             static const char* eqLabels[8] = { "62", "125", "250", "500", "1k", "2k", "4k", "8k" };
@@ -2860,12 +2873,12 @@ namespace
             // delay time and reverb type
             for (int i = 0; i < tcfx::kDivisions; ++i)
                 delayTime.addItem (tcfx::divisions()[i].name, i + 1);
-            delayTime.setTooltip ("Длительность задержки в долях темпа проекта"_ru);
+            delayTime.setTooltip ("Delay time as a note value of the project tempo");
             addAndMakeVisible (delayTime);
             delayTimeA = std::make_unique<juce::ComboBoxParameterAttachment> (*plug.delayDiv, delayTime);
-            reverbTypeBox.addItem ("Зал"_ru, 1);
-            reverbTypeBox.addItem ("Пластина"_ru, 2);
-            reverbTypeBox.addItem ("Комната"_ru, 3);
+            reverbTypeBox.addItem ("Hall", 1);
+            reverbTypeBox.addItem ("Plate", 2);
+            reverbTypeBox.addItem ("Room", 3);
             addAndMakeVisible (reverbTypeBox);
             reverbTypeA = std::make_unique<juce::ComboBoxParameterAttachment> (*plug.reverbType, reverbTypeBox);
 
@@ -2886,7 +2899,7 @@ namespace
 
             g.setColour (accent);
             g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-            g.drawText ("УСИЛИТЕЛЬ"_ru, 24, 14, 80, 34, juce::Justification::centredLeft);
+            g.drawText ("AMP", 24, 14, 80, 34, juce::Justification::centredLeft);
 
             // gate LED: green = open (playing), red = closed (noise muted), dark = gate off
             {
@@ -2899,8 +2912,8 @@ namespace
 
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText ("КАБИНЕТ"_ru, cabBtn[0].getX(), cabBtn[0].getY() - 13, 70, 12, juce::Justification::centredLeft);
-            g.drawText ("МОДЕЛЬ"_ru, modelBtn[0].getX(), modelBtn[0].getY() - 13, 90, 12, juce::Justification::centredLeft);
+            g.drawText ("CABINET", cabBtn[0].getX(), cabBtn[0].getY() - 13, 70, 12, juce::Justification::centredLeft);
+            g.drawText ("AMPLIFIER", modelBtn[0].getX(), modelBtn[0].getY() - 13, 90, 12, juce::Justification::centredLeft);
 
             for (int i = 0; i < 6; ++i)
             {
@@ -2925,7 +2938,7 @@ namespace
             g.setColour (muted.withAlpha (0.6f));
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
             const auto a = pedals[3].area, b = pedals[5].area;
-            g.drawText (plug.loopP->get() ? "В ПЕТЛЕ ЭФФЕКТОВ"_ru : "ПЕРЕД УСИЛИТЕЛЕМ"_ru, a.getX(), a.getY() - 16, b.getRight() - a.getX(), 12, juce::Justification::centred);
+            g.drawText (plug.loopP->get() ? "IN THE EFFECTS LOOP" : "IN FRONT OF THE AMP", a.getX(), a.getY() - 16, b.getRight() - a.getX(), 12, juce::Justification::centred);
         }
 
         void resized() override
@@ -3058,7 +3071,7 @@ namespace
             p.knobs = std::move (ks);
             styleButton (p.sw);
             p.sw.setClickingTogglesState (true);
-            p.sw.setButtonText ("ВКЛ. / ВЫКЛ."_ru);
+            p.sw.setButtonText ("ON / OFF");
             p.swA = std::make_unique<juce::ButtonParameterAttachment> (on, p.sw);
             p.sw.onStateChange = [this] { repaint(); };
             addAndMakeVisible (p.sw);
@@ -3073,10 +3086,10 @@ namespace
 
         void askName (const juce::String& title, const juce::String& initial, std::function<void (juce::String)> done)
         {
-            auto* w = new juce::AlertWindow (title, "Название:"_ru, juce::MessageBoxIconType::NoIcon);
+            auto* w = new juce::AlertWindow (title, "Name:", juce::MessageBoxIconType::NoIcon);
             w->addTextEditor ("t", initial);
-            w->addButton ("ОК"_ru, 1, juce::KeyPress (juce::KeyPress::returnKey));
-            w->addButton ("Отмена"_ru, 0, juce::KeyPress (juce::KeyPress::escapeKey));
+            w->addButton ("OK", 1, juce::KeyPress (juce::KeyPress::returnKey));
+            w->addButton ("Cancel", 0, juce::KeyPress (juce::KeyPress::escapeKey));
             w->enterModalState (true, juce::ModalCallbackFunction::create ([w, done] (int r)
                                 {
                                     if (r == 1 && done)
@@ -3089,15 +3102,15 @@ namespace
         {
             juce::PopupMenu m;
             for (int i = 0; i < 4; ++i)
-                m.addItem (i + 1, "Слот гитариста "_ru + juce::String (i + 1) + " (вкладка на телефоне)"_ru, true, plug.guitaristSlot() == i);
+                m.addItem (i + 1, "Guitarist slot " + juce::String (i + 1) + " (phone tab)", true, plug.guitaristSlot() == i);
             m.addSeparator();
-            m.addItem (10, "Переименовать…"_ru);
+            m.addItem (10, "Rename...");
             m.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&guitarBtn), [this] (int r)
             {
                 if (r >= 1 && r <= 4)
                     setChoice (*plug.guitarist, r - 1);
                 else if (r == 10)
-                    askName ("Гитарист"_ru, plug.guitaristName(), [this] (const juce::String& t) { plug.setGuitaristName (t); refresh(); });
+                    askName ("Guitarist", plug.guitaristName(), [this] (const juce::String& t) { plug.setGuitaristName (t); refresh(); });
                 refresh();
             });
         }
@@ -3105,7 +3118,7 @@ namespace
         void refresh()
         {
             guitarBtn.setButtonText (plug.guitaristName() + "  [" + juce::String (plug.guitaristSlot() + 1) + "]");
-            guitarBtn.setTooltip ("Гитарист, который играет через этот усилитель и переключает сцены со своей вкладки на телефоне."_ru);
+            guitarBtn.setTooltip ("Which guitarist plays through this amp. On the phone he picks his tab and switches his four scenes.");
             for (int i = 0; i < AmpPlugin::kScenes; ++i)
             {
                 sceneBtn[i].setButtonText (juce::String (i + 1) + "  " + plug.getSceneName (i));
@@ -3115,7 +3128,7 @@ namespace
                 modelBtn[i].setToggleState (plug.model->getIndex() == i, juce::dontSendNotification);
             for (int i = 0; i < 4; ++i)
                 cabBtn[i].setToggleState (plug.cab->getIndex() == i, juce::dontSendNotification);
-            loopBtn.setButtonText (plug.loopP->get() ? "ЭФФЕКТЫ В ПЕТЛЕ"_ru : "ЭФФЕКТЫ ПЕРЕД УСИЛИТЕЛЕМ"_ru);
+            loopBtn.setButtonText (plug.loopP->get() ? "TIME FX: IN THE EFFECTS LOOP" : "TIME FX: IN FRONT OF THE AMP");
             loopBtn.setToggleState (plug.loopP->get(), juce::dontSendNotification);
         }
 
@@ -3149,10 +3162,10 @@ namespace
     class DelayPlugin : public BuiltinBase
     {
     public:
-        DelayPlugin() : BuiltinBase ("delay", "Дилей"_ru, "Стереодилей с синхронизацией по темпу, модуляцией и фильтрами"_ru)
+        DelayPlugin() : BuiltinBase ("delay", "Delay", "Tempo-synced stereo delay with ping-pong, modulation and filters (zero latency)")
         {
-            unit = choice ("ut", "Time unit", { "УД/МИН"_ru, "ПРОЕКТ"_ru, "МС"_ru }, 1);
-            ownBpm = addLinear ("bp", "УД/МИН"_ru, 20.0f, 300.0f, 120.0f);
+            unit = choice ("ut", "Time unit", { "BPM", "HOST", "MS" }, 1);
+            ownBpm = addLinear ("bp", "BPM", 20.0f, 300.0f, 120.0f);
             std::vector<juce::String> names;
             for (int i = 0; i < tcfx::kDivisions; ++i)
                 names.push_back (tcfx::divisions()[i].name);
@@ -3160,7 +3173,7 @@ namespace
             divR = choice ("tr", "Delay R", names, 8);
             msL = addFloat ("ml", "Delay L ms", 1.0f, 3000.0f, 400.0f, 0.15f);
             msR = addFloat ("mr", "Delay R ms", 1.0f, 3000.0f, 400.0f, 0.15f);
-            mode = choice ("md", "Режим"_ru, { "Stereo", "Ping Pong", "Dual" }, 0);
+            mode = choice ("md", "Mode", { "Stereo", "Ping Pong", "Dual" }, 0);
             feedback = addLinear ("fb", "Feedback", 0.0f, 200.0f, 35.0f);
             depth = addLinear ("dp", "Mod depth", 0.0f, 100.0f, 0.0f);
             rate = addFloat ("rt", "Mod rate", 0.1f, 10.0f, 0.6f, 0.2f);
@@ -3168,7 +3181,7 @@ namespace
             lopass = addFloat ("lp", "LoPass", 20.0f, 20000.0f, 20000.0f, 0.1f);
             link = sw ("lk", "Filter link");
             dryWet = addLinear ("dw", "Dry/Wet", 0.0f, 100.0f, 30.0f);
-            output = addLinear ("ou", "Выход"_ru, -18.0f, 18.0f, 0.0f);
+            output = addLinear ("ou", "Output", -18.0f, 18.0f, 0.0f);
             invL = sw ("pl", "Phase L");
             invR = sw ("pr", "Phase R");
         }
@@ -3276,23 +3289,23 @@ namespace
         {
             setSize (940, 400);
             auto pct = [] (double v) { return juce::String (v, 0) + " %"; };
-            auto dB = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " дБ"_ru; };
+            auto dB = [] (double v) { return (v > 0 ? "+" : "") + juce::String (v, 1) + " dB"; };
             auto divName = [] (double v) { return juce::String (tcfx::divisions()[juce::jlimit (0, tcfx::kDivisions - 1, (int) std::lround (v))].name); };
-            auto ms = [] (double v) { return juce::String (v, 0) + " мс"_ru; };
-            auto freq = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " k" : juce::String (v, 0) + " Гц"_ru; };
+            auto ms = [] (double v) { return juce::String (v, 0) + " ms"; };
+            auto freq = [] (double v) { return v >= 1000.0 ? juce::String (v / 1000.0, 2) + " k" : juce::String (v, 0) + " Hz"; };
 
-            setupKnob (kL, "ДИЛЕЙ Л"_ru, *plug.divL, divName, 1.0);
-            setupKnob (kR, "ДИЛЕЙ П"_ru, *plug.divR, divName, 1.0);
-            setupKnob (kLms, "ДИЛЕЙ Л"_ru, *plug.msL, ms, 0.0);
-            setupKnob (kRms, "ДИЛЕЙ П"_ru, *plug.msR, ms, 0.0);
-            setupKnob (kFb, "ОБР. СВЯЗЬ"_ru, *plug.feedback, pct, 0.0);
-            setupKnob (kDepth, "ГЛУБИНА"_ru, *plug.depth, pct, 0.0);
-            setupKnob (kRate, "СКОРОСТЬ"_ru, *plug.rate, [] (double v) { return juce::String (v, 1) + " Гц"_ru; }, 0.0);
-            setupKnob (kHp, "СРЕЗ НЧ"_ru, *plug.hipass, freq, 0.0);
-            setupKnob (kLp, "СРЕЗ ВЧ"_ru, *plug.lopass, freq, 0.0);
-            setupKnob (kWet, "СМЕСЬ"_ru, *plug.dryWet, pct, 0.0);
-            setupKnob (kOut, "ВЫХОД"_ru, *plug.output, dB, 0.0);
-            setupKnob (kBpm, "УД/МИН"_ru, *plug.ownBpm, [] (double v) { return juce::String (v, 1); }, 0.0);
+            setupKnob (kL, "DELAY L", *plug.divL, divName, 1.0);
+            setupKnob (kR, "DELAY R", *plug.divR, divName, 1.0);
+            setupKnob (kLms, "DELAY L", *plug.msL, ms, 0.0);
+            setupKnob (kRms, "DELAY R", *plug.msR, ms, 0.0);
+            setupKnob (kFb, "FEEDBACK", *plug.feedback, pct, 0.0);
+            setupKnob (kDepth, "DEPTH", *plug.depth, pct, 0.0);
+            setupKnob (kRate, "RATE", *plug.rate, [] (double v) { return juce::String (v, 1) + " Hz"; }, 0.0);
+            setupKnob (kHp, "HIPASS", *plug.hipass, freq, 0.0);
+            setupKnob (kLp, "LOPASS", *plug.lopass, freq, 0.0);
+            setupKnob (kWet, "DRY/WET", *plug.dryWet, pct, 0.0);
+            setupKnob (kOut, "OUTPUT", *plug.output, dB, 0.0);
+            setupKnob (kBpm, "BPM", *plug.ownBpm, [] (double v) { return juce::String (v, 1); }, 0.0);
             kHp.s.onValueChange = [this] { linkMove (kHp, kLp, true); };
             kLp.s.onValueChange = [this] { linkMove (kLp, kHp, false); };
 
@@ -3305,18 +3318,18 @@ namespace
                 b->setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
                 addAndMakeVisible (b);
             }
-            tap.setButtonText ("ТЕМП"_ru);
-            tap.setTooltip ("Отбейте темп. В режиме миллисекунд кнопка задаёт время задержки."_ru);
+            tap.setButtonText ("TAP");
+            tap.setTooltip ("Tap the tempo (BPM unit); in MS mode it sets the delay time");
             tap.onClick = [this] { tapTempo(); };
-            btnStereo.setButtonText ("СТЕРЕО"_ru);
-            btnPing.setButtonText ("ПИНГ-ПОНГ"_ru);
-            btnDual.setButtonText ("ДВОЙНОЙ"_ru);
+            btnStereo.setButtonText ("STEREO");
+            btnPing.setButtonText ("PING PONG");
+            btnDual.setButtonText ("DUAL");
             btnPhL.setButtonText (juce::String::fromUTF8 ("\xC3\x98" "L"));
             btnPhR.setButtonText (juce::String::fromUTF8 ("\xC3\x98" "R"));
-            btnBpm.setButtonText ("УД/МИН"_ru);
-            btnHost.setButtonText ("ПРОЕКТ"_ru);
-            btnMs.setButtonText ("МС"_ru);
-            btnLink.setButtonText ("СВЯЗЬ"_ru);
+            btnBpm.setButtonText ("BPM");
+            btnHost.setButtonText ("HOST");
+            btnMs.setButtonText ("MS");
+            btnLink.setButtonText ("LINK");
             btnStereo.onClick = [this] { setChoice (*plug.mode, 0); };
             btnPing.onClick = [this] { setChoice (*plug.mode, 1); };
             btnDual.onClick = [this] { setChoice (*plug.mode, 2); };
@@ -3326,9 +3339,9 @@ namespace
             btnHost.onClick = [this] { setChoice (*plug.unit, 1); };
             btnMs.onClick = [this] { setChoice (*plug.unit, 2); };
             btnLink.onClick = [this] { toggle (*plug.link); };
-            btnHost.setTooltip ("Дилей следует темпу проекта"_ru);
-            btnBpm.setTooltip ("Дилей использует собственный темп"_ru);
-            btnLink.setTooltip ("Связать регуляторы среза НЧ и ВЧ"_ru);
+            btnHost.setTooltip ("The delay follows the tempo of the project");
+            btnBpm.setTooltip ("The delay follows its own BPM value");
+            btnLink.setTooltip ("Move HiPass and LoPass together");
             startTimerHz (20);
             refresh();
         }
@@ -3345,7 +3358,7 @@ namespace
 
             g.setColour (accent);
             g.setFont (juce::FontOptions (22.0f, juce::Font::bold));
-            g.drawText ("ДИЛЕЙ"_ru, 24, 14, 120, 30, juce::Justification::centredLeft);
+            g.drawText ("DELAY", 24, 14, 120, 30, juce::Justification::centredLeft);
 
             // the display in the middle
             auto lcd = lcdRect().toFloat();
@@ -3357,14 +3370,14 @@ namespace
             const int u = plug.unit->getIndex();
             const double tempo = u == 0 ? (double) plug.ownBpm->get() : plug.hostBpm.load();
             g.setFont (juce::FontOptions (30.0f, juce::Font::bold));
-            g.drawText (u == 2 ? juce::String ("МС"_ru) : juce::String (tempo, 1), lcd.withTrimmedBottom (26.0f), juce::Justification::centred);
+            g.drawText (u == 2 ? juce::String ("MS") : juce::String (tempo, 1), lcd.withTrimmedBottom (26.0f), juce::Justification::centred);
             g.setFont (juce::FontOptions (13.0f, juce::Font::bold));
             if (u != 2)
-                g.drawText ("УД/МИН"_ru, lcd.withTrimmedTop (50.0f), juce::Justification::centred);
+                g.drawText ("BPM", lcd.withTrimmedTop (50.0f), juce::Justification::centred);
             const auto tl = plug.shownL.load(), tr = plug.shownR.load();
             g.setColour (muted);
-            g.drawText ("Л  "_ru + juce::String (tl * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topLeft);
-            g.drawText ("П  "_ru + juce::String (tr * 1000.0, 0) + " мс"_ru, lcd.reduced (10.0f, 6.0f), juce::Justification::topRight);
+            g.drawText ("L  " + juce::String (tl * 1000.0, 0) + " ms", lcd.reduced (10.0f, 6.0f), juce::Justification::topLeft);
+            g.drawText ("R  " + juce::String (tr * 1000.0, 0) + " ms", lcd.reduced (10.0f, 6.0f), juce::Justification::topRight);
 
             // level meter
             auto m = meterRect().toFloat();
@@ -3376,13 +3389,13 @@ namespace
             g.fillRoundedRectangle (m.withTop (m.getBottom() - juce::jlimit (0.0f, m.getHeight(), h)), 3.0f);
             g.setColour (muted);
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText ("УРОВЕНЬ"_ru, m.getX() - 12, m.getBottom() + 4, m.getWidth() + 24, 12, juce::Justification::centred);
+            g.drawText ("LEVEL", m.getX() - 12, m.getBottom() + 4, m.getWidth() + 24, 12, juce::Justification::centred);
 
             // group captions
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
-            g.drawText ("МОДУЛЯЦИЯ"_ru, 330, 392 - 150 + 8, 220, 14, juce::Justification::centred);
-            g.drawText ("ФИЛЬТРЫ"_ru, 580, 392 - 150 + 8, 270, 14, juce::Justification::centred);
+            g.drawText ("MODULATION", 330, 392 - 150 + 8, 220, 14, juce::Justification::centred);
+            g.drawText ("FILTERS", 580, 392 - 150 + 8, 270, 14, juce::Justification::centred);
             g.setColour (juce::Colour (0xff3a4152));
             g.drawLine (340, 262, 540, 262, 1.0f);
             g.drawLine (590, 262, 850, 262, 1.0f);
@@ -3540,7 +3553,7 @@ namespace
                 c->setEnabled (dual);
             kBpm.s.setVisible (plug.unit->getIndex() == 0);
             kBpm.l.setVisible (plug.unit->getIndex() == 0);
-            kL.l.setText (dual ? "ДИЛЕЙ Л"_ru : "ДИЛЕЙ"_ru, juce::dontSendNotification);
+            kL.l.setText (dual || plug.mode->getIndex() == 1 ? "DELAY" : "DELAY", juce::dontSendNotification);
         }
 
         void refresh()
@@ -3589,7 +3602,7 @@ namespace
     namespace tunekeys
     {
         const char* const noteNames[12] = { "C", "C#", "D", "D#", "E", "F", "F#", "G", "G#", "A", "A#", "B" };
-        const juce::String scaleNames[5] = { "Мажор"_ru, "Минор"_ru, "Мажорная пентатоника"_ru, "Минорная пентатоника"_ru, "Хроматическая"_ru };
+        const char* const scaleNames[5] = { "Major", "Minor", "Major Pentatonic", "Minor Pentatonic", "Chromatic" };
         const int scaleSteps[5][12] = { { 0, 2, 4, 5, 7, 9, 11, -1, -1, -1, -1, -1 }, { 0, 2, 3, 5, 7, 8, 10, -1, -1, -1, -1, -1 },
                                         { 0, 2, 4, 7, 9, -1, -1, -1, -1, -1, -1, -1 }, { 0, 3, 5, 7, 10, -1, -1, -1, -1, -1, -1, -1 },
                                         { 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11 } };
@@ -3609,7 +3622,7 @@ namespace
         inline juce::String keyName (int key)
         {
             if (key <= 0)
-                return "Хроматическая"_ru;
+                return "Chromatic";
             return juce::String (noteNames[(key - 1) / 4]) + " " + scaleNames[(key - 1) % 4];
         }
     }
@@ -3617,21 +3630,21 @@ namespace
     class TunePlugin : public BuiltinBase
     {
     public:
-        TunePlugin() : BuiltinBase ("tune", "Автотюн"_ru, "Коррекция высоты нот с настройкой гаммы и голосами гармонии"_ru)
+        TunePlugin() : BuiltinBase ("tune", "Autotune", "Pitch correction with note keyboard, retune speed and choir voices")
         {
-            retune = addFloat ("rt", "Скорость коррекции"_ru, 0.0f, 400.0f, 30.0f, 0.12f);
-            human = addLinear ("hu", "Естественность"_ru, 0.0f, 100.0f, 10.0f);
-            flex = addLinear ("fx", "Гибкость коррекции"_ru, 0.0f, 100.0f, 15.0f);
+            retune = addFloat ("rt", "Retune Speed", 0.0f, 400.0f, 30.0f, 0.12f);
+            human = addLinear ("hu", "Humanize", 0.0f, 100.0f, 10.0f);
+            flex = addLinear ("fx", "Flex Tune", 0.0f, 100.0f, 15.0f);
             harmLevel = addLinear ("hl", "Harmony", 0.0f, 100.0f, 0.0f);   // the choir is off until the player turns it up
-            widthP = addLinear ("wd", "Ширина"_ru, 0.0f, 100.0f, 60.0f);
-            synthP = addLinear ("sy", "Синтез"_ru, 0.0f, 100.0f, 0.0f);
-            detune = addLinear ("de", "Частота ля"_ru, 430.0f, 450.0f, 440.0f);
-            classic = new juce::AudioParameterBool (juce::ParameterID { "cl", 1 }, "Классический"_ru, false);
-            hq = new juce::AudioParameterBool (juce::ParameterID { "hq", 1 }, "Выс. качество"_ru, false);
+            widthP = addLinear ("wd", "Width", 0.0f, 100.0f, 60.0f);
+            synthP = addLinear ("sy", "Synth", 0.0f, 100.0f, 0.0f);
+            detune = addLinear ("de", "Detune", 430.0f, 450.0f, 440.0f);
+            classic = new juce::AudioParameterBool (juce::ParameterID { "cl", 1 }, "Classic", false);
+            hq = new juce::AudioParameterBool (juce::ParameterID { "hq", 1 }, "HQ", false);
             on = new juce::AudioParameterBool (juce::ParameterID { "on", 1 }, "On", true);
-            followProject = new juce::AudioParameterBool (juce::ParameterID { "pk", 1 }, "Тональность проекта"_ru, false);
-            range = new juce::AudioParameterChoice (juce::ParameterID { "ra", 1 }, "Диапазон голоса"_ru,
-                                                    juce::StringArray { "Сопрано"_ru, "Альт / тенор"_ru, "Низкий мужской"_ru, "Инструмент"_ru }, 1);
+            followProject = new juce::AudioParameterBool (juce::ParameterID { "pk", 1 }, "Project key", false);
+            range = new juce::AudioParameterChoice (juce::ParameterID { "ra", 1 }, "Vocal Range",
+                                                    juce::StringArray { "Soprano", "Alto/Tenor", "Low Male", "Instrument" }, 1);
             key = new juce::AudioParameterInt (juce::ParameterID { "ky", 1 }, "Key", 0, 48, 0);
             for (auto* p : { (juce::AudioProcessorParameter*) classic, (juce::AudioProcessorParameter*) hq, (juce::AudioProcessorParameter*) on,
                              (juce::AudioProcessorParameter*) range, (juce::AudioProcessorParameter*) key,
@@ -3639,8 +3652,8 @@ namespace
                 juce::AudioProcessor::addParameter (p);
             for (int k = 0; k < 4; ++k)
             {
-                harm[k] = new juce::AudioParameterChoice (juce::ParameterID { "h" + juce::String (k), 1 }, "Голос "_ru + juce::String (k + 1),
-                                                          juce::StringArray { "Выкл."_ru, "-окт."_ru, "-квинта"_ru, "-терция"_ru, "+терция"_ru, "+квинта"_ru, "+окт."_ru }, 0);
+                harm[k] = new juce::AudioParameterChoice (juce::ParameterID { "h" + juce::String (k), 1 }, "Voice " + juce::String (k + 1),
+                                                          juce::StringArray { "Off", "-Oct", "-5th", "-3rd", "+3rd", "+5th", "+Oct" }, 0);
                 juce::AudioProcessor::addParameter (harm[k]);
             }
             for (int i = 0; i < 12; ++i)
@@ -3782,12 +3795,12 @@ namespace
             setLookAndFeel (&look);
             setSize (860, 600);
 
-            knob (rtS, "Скорость коррекции"_ru, *p.retune, rtA, teal, 0);
-            knob (huS, "Естественность"_ru, *p.human, huA, juce::Colour (0xff8a63d2), 0);
-            knob (fxS, "Гибкость коррекции"_ru, *p.flex, fxA, juce::Colour (0xffe6d94a), 0);
-            knob (voS, "Уровень"_ru, *p.harmLevel, voA, juce::Colour (0xff4fb3ff), 0);
-            knob (spS, "Ширина"_ru, *p.widthP, spA, juce::Colour (0xffff9a4d), 0);
-            knob (syS, "Синтез"_ru, *p.synthP, syA, juce::Colour (0xffe05cc0), 0);
+            knob (rtS, "Retune Speed", *p.retune, rtA, teal, 0);
+            knob (huS, "Humanize", *p.human, huA, juce::Colour (0xff8a63d2), 0);
+            knob (fxS, "Flex Tune", *p.flex, fxA, juce::Colour (0xffe6d94a), 0);
+            knob (voS, "Level", *p.harmLevel, voA, juce::Colour (0xff4fb3ff), 0);
+            knob (spS, "Width", *p.widthP, spA, juce::Colour (0xffff9a4d), 0);
+            knob (syS, "Synth", *p.synthP, syA, juce::Colour (0xffe05cc0), 0);
             for (int k = 0; k < 4; ++k)
             {
                 harmBtn[k].setColour (juce::TextButton::textColourOffId, juce::Colours::white);
@@ -3807,15 +3820,15 @@ namespace
                         }
                     });
                 };
-                harmBtn[k].setTooltip ("Голос гармонии: интервал выше или ниже спетой ноты в ступенях выбранной гаммы"_ru);
+                harmBtn[k].setTooltip ("Harmony voice: interval above / below the sung note, in steps of the chosen scale");
                 addAndMakeVisible (harmBtn[k]);
             }
 
-            followBtn.setButtonText ("Тональность проекта"_ru);
+            followBtn.setButtonText ("Project key");
             followBtn.setColour (juce::ToggleButton::textColourId, juce::Colours::white);
             followBtn.setColour (juce::ToggleButton::tickColourId, teal);
             followBtn.setColour (juce::ToggleButton::tickDisabledColourId, muted);
-            followBtn.setTooltip ("Следовать тональности проекта. Пока она неизвестна, используются ноты на клавиатуре ниже."_ru);
+            followBtn.setTooltip ("Follow the key of the project (the Key box of the window). While no key is known, the keyboard below is used");
             addAndMakeVisible (followBtn);
             followA = std::make_unique<juce::ButtonParameterAttachment> (*p.followProject, followBtn);
 
@@ -3823,9 +3836,9 @@ namespace
             detuneS.setTextBoxIsEditable (true);
             detuneS.setColour (juce::Slider::trackColourId, juce::Colours::transparentBlack);
             detuneS.setColour (juce::Slider::textBoxTextColourId, juce::Colours::white);
-            detuneS.setTextValueSuffix (" Гц"_ru);
+            detuneS.setTextValueSuffix (" Hz");
             detuneS.setNumDecimalPlacesToDisplay (1);
-            detuneS.setTooltip ("Частота ноты ля. Можно изменить протягиванием или вводом. Значение по умолчанию — 440 Гц."_ru);
+            detuneS.setTooltip ("Reference pitch (A4). Drag, or double-click to type; double-click resets to 440");
             addAndMakeVisible (detuneS);
             detuneA = std::make_unique<juce::SliderParameterAttachment> (*p.detune, detuneS);
             detuneS.setDoubleClickReturnValue (true, 440.0);
@@ -3855,7 +3868,7 @@ namespace
             keyBtn.onClick = [this]
             {
                 juce::PopupMenu m;
-                m.addItem (1, "Хроматическая"_ru, true, plug.key->get() == 0);
+                m.addItem (1, "Chromatic", true, plug.key->get() == 0);
                 for (int root = 0; root < 12; ++root)
                 {
                     juce::PopupMenu sub;
@@ -3882,10 +3895,10 @@ namespace
             modeHQ.onClick = [this] { setBool (*plug.hq, true); };
             styleModern.onClick = [this] { setBool (*plug.classic, false); };
             styleClassic.onClick = [this] { setBool (*plug.classic, true); };
-            modeLL.setTooltip ("Короткие переходы между нотами"_ru);
-            modeHQ.setTooltip ("Более плавные переходы между нотами"_ru);
-            styleModern.setTooltip ("Действуют регуляторы естественности и гибкости"_ru);
-            styleClassic.setTooltip ("Действует только скорость коррекции"_ru);
+            modeLL.setTooltip ("Shorter crossfades");
+            modeHQ.setTooltip ("Longer crossfades, smoother sound");
+            styleModern.setTooltip ("Humanize and Flex Tune work");
+            styleClassic.setTooltip ("Plain retune speed, Humanize and Flex Tune are ignored");
 
             refreshTexts();
             startTimerHz (30);
@@ -3908,11 +3921,11 @@ namespace
 
             g.setColour (juce::Colours::white);
             g.setFont (juce::FontOptions (24.0f, juce::Font::bold));
-            g.drawText ("Автотюн"_ru, 40, 26, 160, 34, juce::Justification::centredLeft);
+            g.drawText ("Autotune", 40, 26, 160, 34, juce::Justification::centredLeft);
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f));
-            g.drawText ("Диапазон голоса"_ru, rangeBtn.getX() + 8, rangeBtn.getY() - 12, 100, 12, juce::Justification::centredLeft);
-            g.drawText ("Тональность и гамма"_ru, keyBtn.getX() + 8, keyBtn.getY() - 12, 100, 12, juce::Justification::centredLeft);
+            g.drawText ("Vocal Range", rangeBtn.getX() + 8, rangeBtn.getY() - 12, 100, 12, juce::Justification::centredLeft);
+            g.drawText ("Key & Scale", keyBtn.getX() + 8, keyBtn.getY() - 12, 100, 12, juce::Justification::centredLeft);
 
             // big note
             const int target = plug.core.outTarget.load();
@@ -3957,7 +3970,7 @@ namespace
             // keys
             g.setColour (muted);
             g.setFont (juce::FontOptions (13.0f));
-            g.drawText ("Выбор нот"_ru, 40, 286, 100, 18, juce::Justification::centredLeft);
+            g.drawText ("Edit Notes", 40, 286, 100, 18, juce::Justification::centredLeft);
             g.drawText (juce::String::fromUTF8 ("\xE2\x86\xBA"), resetRect().toNearestInt(), juce::Justification::centred);
             const std::uint16_t effMask = plug.effectiveMask();
             for (int i = 0; i < 12; ++i)
@@ -3977,8 +3990,8 @@ namespace
             // bottom of the left panel (below the keys, nothing overlaps them)
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f));
-            g.drawText ("Частота ля"_ru, detuneS.getX(), detuneS.getY() - 16, 80, 12, juce::Justification::centredLeft);
-            g.drawText ("Режим"_ru, modeLL.getX(), modeLL.getY() - 16, 80, 12, juce::Justification::centredLeft);
+            g.drawText ("Detune", detuneS.getX(), detuneS.getY() - 16, 80, 12, juce::Justification::centredLeft);
+            g.drawText ("Mode", modeLL.getX(), modeLL.getY() - 16, 80, 12, juce::Justification::centredLeft);
             g.setColour (juce::Colour (0xff2a3338));
             g.drawLine (30.0f, 460.0f, left.getRight() - 20.0f, 460.0f);
 
@@ -3999,7 +4012,7 @@ namespace
             g.drawRoundedRectangle (hb.reduced (0.5f), 10.0f, 1.2f);
             g.setColour (blue);
             g.setFont (juce::FontOptions (12.0f, juce::Font::bold));
-            g.drawText ("ГАРМОНИЯ"_ru, (int) hb.getX() + 12, (int) hb.getY() + 5, 120, 14, juce::Justification::centredLeft);
+            g.drawText ("HARMONY", (int) hb.getX() + 12, (int) hb.getY() + 5, 120, 14, juce::Justification::centredLeft);
         }
 
         void resized() override
@@ -4105,18 +4118,18 @@ namespace
                 if (plug.note[i]->get())
                     cur |= (std::uint16_t) (1u << i);
             if (cur != tunekeys::maskFor (plug.key->get()))
-                name = "Своя гамма"_ru;
+                name = "Custom";
             const bool following = plug.followingProject();
             if (following)
-                name = "Проект: "_ru + juce::String (tunekeys::noteNames[tcshared::project().keyTonic.load()]) + (tcshared::project().keyMinor.load() ? "m" : "");
+                name = "Project: " + juce::String (tunekeys::noteNames[tcshared::project().keyTonic.load()]) + (tcshared::project().keyMinor.load() ? "m" : "");
             else if (plug.followProject->get())
-                name += "  (тональность неизвестна)"_ru;
+                name += "  (no project key)";
             keyBtn.setButtonText (name);
             keyBtn.setEnabled (! following);
             for (int k = 0; k < 4; ++k)
             {
                 const int idx = plug.harm[k]->getIndex();
-                harmBtn[k].setButtonText (idx == 0 ? "Голос "_ru + juce::String (k + 1) + ": выкл."_ru : "Голос "_ru + juce::String (k + 1) + ": " + plug.harm[k]->choices[idx]);
+                harmBtn[k].setButtonText (idx == 0 ? "Voice " + juce::String (k + 1) + ": off" : "Voice " + juce::String (k + 1) + ": " + plug.harm[k]->choices[idx]);
                 harmBtn[k].setColour (juce::TextButton::buttonColourId, idx == 0 ? juce::Colour (0xff161c1f) : juce::Colour (0xff4fb3ff).withAlpha (0.3f));
             }
 
@@ -4125,10 +4138,10 @@ namespace
                 b.setColour (juce::TextButton::buttonColourId, on ? c.withAlpha (0.28f) : juce::Colour (0xff161c1f));
                 b.setColour (juce::TextButton::textColourOffId, on ? juce::Colours::white : juce::Colour (0xff7c8990));
             };
-            modeLL.setButtonText ("Малая задержка"_ru);
-            modeHQ.setButtonText ("Выс. качество"_ru);
-            styleModern.setButtonText ("Современный"_ru);
-            styleClassic.setButtonText ("Классический"_ru);
+            modeLL.setButtonText ("Low Latency");
+            modeHQ.setButtonText ("HQ");
+            styleModern.setButtonText ("Modern");
+            styleClassic.setButtonText ("Classic");
             style (modeLL, ! plug.hq->get(), teal);
             style (modeHQ, plug.hq->get(), teal);
             style (styleModern, ! plug.classic->get(), teal);

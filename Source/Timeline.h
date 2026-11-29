@@ -10,7 +10,10 @@ struct TimelineView
     double span = 16.0;             // seconds visible across the lane width
     double playheadFraction = 0.25; // where the fixed line is (0..1 of the lane width)
     double clock = 0.0;             // song position in seconds (0 = bar 1, beat 1; < 0 = count-in)
-    bool snap = true;               // clips snap to 1/16 of a beat unless Alt is held
+    bool snap = true;
+    int snapDivision = 16;          // note value as a fraction of one 4/4 bar
+    bool cutTool = false;
+    double snapStepSeconds (double beat) const { return 4.0 * beat / snapDivision; }
     std::set<int> selected;         // ids of the selected clips (all lanes)
     bool locked = false;            // the lock: nothing on the timeline / the tracks can be changed
 
@@ -63,7 +66,7 @@ public:
         std::function<void (std::shared_ptr<Track>, double time, juce::Point<int> screenPos)> laneMenu;
         std::function<void (std::shared_ptr<Track>, const juce::StringArray& files, double time)> filesDropped;
         std::function<void()> changed;   // clips moved: repaint everything
-        std::function<void (std::shared_ptr<Track>, std::shared_ptr<Clip>, double time)> cutClip;   // Alt + click
+        std::function<void (std::shared_ptr<Track>, std::shared_ptr<Clip>, double time)> cutClip;   // scissors tool or Alt + click
         std::function<void()> trimmed;                                                              // an edge was dragged
     };
 

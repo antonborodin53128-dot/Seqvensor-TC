@@ -515,13 +515,13 @@ private:
                                              IconButton (IconButton::Icon::Arrow) };
     bool slotUsed[Track::numSlots] {};
 
-    StateButton muteButton { "Выкл."_ru, StateButton::Style::Text };
-    StateButton soloButton { "Соло"_ru, StateButton::Style::Text };
+    StateButton muteButton { "MUTE", StateButton::Style::Text };
+    StateButton soloButton { "SOLO", StateButton::Style::Text };
     PanKnobLook panLook;
     juce::Slider panSlider;
     StateButton recButton { "Зап."_ru, StateButton::Style::Dot };
     juce::ToggleButton compButton { "Комп."_ru };
-    StateButton monoButton { "Стерео"_ru, StateButton::Style::Text };   // MONO / ST (stereo)
+    StateButton monoButton { "STEREO", StateButton::Style::Text };   // MONO / STEREO
 
     PeakReadout readout;
     juce::Slider fader;

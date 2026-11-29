@@ -208,6 +208,40 @@ std::shared_ptr<Clip> Track::addClip (std::shared_ptr<ClipData> data, double sta
     return clip;
 }
 
+std::shared_ptr<Clip> Track::splitClip (const std::shared_ptr<Clip>& clip, double time, int rightId)
+{
+    if (clip == nullptr)
+        return nullptr;
+
+    auto right = std::make_shared<Clip>();
+    const juce::SpinLock::ScopedLockType lock (clipLock);
+    if (clip->loop.load() || std::find (clips.begin(), clips.end(), clip) == clips.end())
+        return nullptr;
+
+    const double length = clip->lengthSeconds();
+    if (time <= clip->visibleStart() + 0.01 || time >= clip->end() - 0.01 || length <= 0.0)
+        return nullptr;
+
+    const double start = clip->start.load();
+    const double fraction = (time - start) / length;
+    right->id = rightId;
+    right->data = clip->data;
+    right->original = clip->original;
+    right->start = start;
+    right->followTempo = clip->followTempo.load();
+    right->manualBpm = clip->manualBpm.load();
+    right->stretchedToBpm = clip->stretchedToBpm.load();
+    right->speed = clip->speed.load();
+    right->shift = clip->shift.load();
+    right->trimIn = fraction;
+    right->trimOut = clip->trimOut.load();
+
+    // Publish both halves together so the audio thread cannot see a second full-length copy.
+    clips.push_back (right);
+    clip->trimOut = 1.0 - fraction;
+    return right;
+}
+
 void Track::replaceClipData (const std::shared_ptr<Clip>& clip, std::shared_ptr<ClipData> newData, double clockNow)
 {
     {

@@ -81,6 +81,7 @@ public:
     ~LyricsPanel() override;
 
     std::function<void (double seconds)> onSeek;
+    std::function<void (juce::Rectangle<int> screenAnchor)> onShowPhone;
     std::function<void (const juce::String& command)> onRemote;   // a button of the phone page (message thread)
 
     void setSong (const juce::String& name, const juce::File& songFile);   // the open song changed
@@ -145,7 +146,6 @@ private:
     std::vector<int> rowCount;        // rows of every line on the phone screen (0: empty line)
     LyricsServer server;
     bool serverOk = false;
-    juce::String url;
 
     struct Geo { float top0 = 4.0f, pitch = 24.0f; } geo, paintedGeo;
     int divider = 0, count = 8, selected = -1, playingSection = -1;

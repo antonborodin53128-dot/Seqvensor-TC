@@ -87,6 +87,7 @@ public:
     std::shared_ptr<Clip> addClip (std::shared_ptr<ClipData> data, double startSeconds, int clipId,
                                    std::shared_ptr<LiveStretch> live = nullptr);
     void setLive (const std::shared_ptr<Clip>& clip, std::shared_ptr<LiveStretch> live);
+    std::shared_ptr<Clip> splitClip (const std::shared_ptr<Clip>& clip, double time, int rightId);
     void removeClip (int clipId);
     // swaps the audio of a clip; if it is sounding right now, it carries on at the same musical point
     void replaceClipData (const std::shared_ptr<Clip>& clip, std::shared_ptr<ClipData> newData, double clockNow);

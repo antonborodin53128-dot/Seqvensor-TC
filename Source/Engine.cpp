@@ -1067,29 +1067,15 @@ void Engine::applyAnalysis (ClipData& d, const FileAnalysis& a)
 
 std::shared_ptr<Clip> Engine::splitClip (const std::shared_ptr<Track>& track, const std::shared_ptr<Clip>& clip, double time)
 {
-    if (track == nullptr || clip == nullptr || clip->loop.load())
-        return nullptr;
-    const double len = clip->lengthSeconds();
-    if (len <= 0.0)
-        return nullptr;
-    const double frac = (time - clip->start.load()) / len;
-    const double fin = clip->trimIn.load(), fout = 1.0 - clip->trimOut.load();
-    const double minFrac = 0.01 / len;   // never leave a part shorter than 10 ms
-    if (frac <= fin + minFrac || frac >= fout - minFrac)
+    if (track == nullptr)
         return nullptr;
 
-    auto right = track->addClip (clip->data, clip->start.load(), takeClipId(), nullptr);
-    right->original = clip->original;
-    right->followTempo = clip->followTempo.load();
-    right->manualBpm = clip->manualBpm.load();
-    right->stretchedToBpm = clip->stretchedToBpm.load();
-    right->speed = clip->speed.load();
-    right->shift = clip->shift.load();
-    right->trimIn = frac;
-    right->trimOut = clip->trimOut.load();
-    clip->trimOut = 1.0 - frac;
-    ensureLive (track, right);
-    clipsChanged();
+    auto right = track->splitClip (clip, time, takeClipId());
+    if (right != nullptr)
+    {
+        ensureLive (track, right);
+        clipsChanged();
+    }
     return right;
 }
 

@@ -1323,21 +1323,16 @@ LyricsPanel::LyricsPanel (Engine& e) : engine (e)
         juce::MessageManager::callAsync ([safeThis, command] { if (safeThis != nullptr && safeThis->onRemote) safeThis->onRemote (command); });
     };
     serverOk = server.start();
-    if (serverOk)
-        url = "http://" + LyricsServer::findLocalAddress() + ":" + juce::String (server.getPort()) + "/?k=" + key;
 
     loadButton.setButtonText ("Загрузить текст..."_ru);
     loadButton.setTooltip ("Загрузить текст из файла (.txt, .lrc). Текст можно и просто вставить в поле (ПКМ - Вставить)."_ru);
     loadButton.onClick = [this] { chooseFile(); };
     phoneButton.setButtonText ("Адрес для телефона"_ru);
-    phoneButton.setTooltip ("Скопировать адрес страницы для телефона (телефон и ПК в одной сети)"_ru);
+    phoneButton.setTooltip ("Показать QR-код и адрес страницы для телефона"_ru);
     phoneButton.onClick = [this]
     {
-        const auto now = phoneUrl();
-        if (now.isEmpty())
-            return;
-        juce::SystemClipboard::copyTextToClipboard (now);
-        say ("Адрес скопирован: "_ru + now);
+        if (onShowPhone)
+            onShowPhone (phoneButton.getScreenBounds());
     };
     plusButton.setButtonText ("+");
     plusButton.setTooltip ("Поставить маркер: выделенные строки ложатся на таймлайн в текущий момент (F9)"_ru);
@@ -1424,10 +1419,13 @@ LyricsPanel::~LyricsPanel()
 void LyricsPanel::paint (juce::Graphics& g)
 {
     g.fillAll (Pal::window);
-    g.setColour (Pal::textDim);
-    g.setFont (juce::FontOptions (12.0f));
-    g.drawText (serverOk ? "Телефон: "_ru + phoneUrl() : "Страница для телефона не запущена (нет свободного порта)"_ru,
-                getLocalBounds().reduced (12, 0).removeFromTop (44).withTrimmedLeft (380), juce::Justification::centredRight, true);
+    if (! serverOk)
+    {
+        g.setColour (Pal::textDim);
+        g.setFont (juce::FontOptions (12.0f));
+        g.drawText ("Страница для телефона не запущена (нет свободного порта)"_ru,
+                    getLocalBounds().reduced (12, 0).removeFromTop (44).withTrimmedLeft (380), juce::Justification::centredRight, true);
+    }
 }
 
 void LyricsPanel::resized()

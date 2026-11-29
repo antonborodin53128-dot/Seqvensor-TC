@@ -107,7 +107,7 @@ private:
     void stepSong (int delta);
     void refreshPlayerBar();
     void createLyricsWindow();
-    void showQr();                     // QR tab of the player bar
+    void showQr (juce::Rectangle<int> screenAnchor);
     void publishGuitars();             // guitarists and scenes for the phone page
     void showLyrics();                 // the lyrics window (T button)
     void syncLyrics();                 // shows the lyrics of the open song
@@ -176,7 +176,7 @@ private:
     // top bar
     IconButton menuButton { IconButton::Icon::Menu };
     TempoControl bpmSlider;
-    juce::TextButton tapButton { "Отбить"_ru };
+    juce::TextButton tapButton { "TAP" };
     bool liveKeyReset = false;                                 // the live key was dropped after silence (until the next signal)
     juce::TextButton keyLabel { "Тон"_ru };                       // click: menu with the key of the mix
     juce::TextButton keyDown { "-" }, keyUp { "+" };           // transposition of the whole mix, semitones
@@ -193,6 +193,8 @@ private:
     juce::Viewport viewport;
     TrackListArea trackList;
     LockButton lockButton;
+    juce::TextButton snapButton { "Сетка"_ru }, cutButton { "Разрезать"_ru };
+    juce::ComboBox snapStep;
     void setLocked (bool locked);
     struct DropLine : public juce::Component
     {

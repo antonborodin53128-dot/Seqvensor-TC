@@ -39,6 +39,18 @@ void drawTimelineGrid (juce::Graphics& g, const TimelineView& view, double beat,
     g.reduceClipRegion (area);
     g.setFont (juce::FontOptions (11.0f));
 
+    const double division = view.snapStepSeconds (beat);
+    if (view.snap && view.snapDivision > 4 && division * pxPerSec >= 9.0)
+    {
+        const int stepsPerBeat = view.snapDivision / 4;
+        const int first = (int) std::ceil (tLeft / division);
+        const int last = (int) std::floor (tRight / division);
+        g.setColour (juce::Colour (0x0cffffff));
+        for (int i = first; i <= last; ++i)
+            if (i % stepsPerBeat != 0)
+                vline (g, x0 + view.timeToX (i * division, w), (float) area.getY(), (float) area.getHeight());
+    }
+
     const int barStep = barPx >= 28.0 ? 1 : juce::jmax (1, (int) std::ceil (28.0 / juce::jmax (1.0, barPx)));
     for (int k = firstBeat; k <= lastBeat; ++k)
     {
@@ -106,7 +118,7 @@ double LaneComponent::snapTime (double t, bool allowSnap) const
     const double beat = engine.getBeatSeconds();
     if (allowSnap)
     {
-        const double step = beat / 4.0;
+        const double step = view.snapStepSeconds (beat);
         t = std::round (t / step) * step;
     }
     return juce::jmax (t, -4.0 * beat);   // at most one bar (the count-in) before bar 1
@@ -200,10 +212,10 @@ void LaneComponent::mouseDown (const juce::MouseEvent& e)
 
     auto clip = clipAt ((float) e.x);
 
-    // Alt + click: cut the clip in two at that place
-    if (e.mods.isAltDown() && ! e.mods.isPopupMenu() && clip != nullptr && ! clip->loop.load())
+    // The scissors tool takes precedence over dragging or trimming. Alt-click is a shortcut.
+    if (! e.mods.isPopupMenu() && (view.cutTool || (e.mods.isAltDown() && clip != nullptr && ! clip->loop.load())))
     {
-        if (cb.cutClip)
+        if (cb.cutClip && clip != nullptr && ! clip->loop.load())
             cb.cutClip (track, clip, snapTime (view.xToTime ((float) e.x, (float) getWidth()), view.snap));
         return;
     }
@@ -297,9 +309,11 @@ void LaneComponent::mouseMove (const juce::MouseEvent& e)
 {
     hoverX = (float) e.x;
     int side = 0;
-    const bool edge = ! view.locked && edgeAt ((float) e.x, side) != nullptr;
-    setMouseCursor (edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
-    if (juce::ModifierKeys::currentModifiers.isAltDown())
+    const bool cutting = ! view.locked && (view.cutTool || e.mods.isAltDown());
+    const bool edge = ! view.locked && ! cutting && edgeAt ((float) e.x, side) != nullptr;
+    setMouseCursor (cutting ? juce::MouseCursor::CrosshairCursor
+                           : edge ? juce::MouseCursor::LeftRightResizeCursor : juce::MouseCursor::NormalCursor);
+    if (cutting)
         repaint();
 }
 
@@ -410,14 +424,17 @@ void LaneComponent::paint (juce::Graphics& g)
                     juce::jmax (x0, 0) + 10, 7, 400, 16, juce::Justification::left, false);
     }
 
-    // Alt held over a clip: where the cut would go
-    if (! view.locked && hoverX >= 0.0f && juce::ModifierKeys::currentModifiers.isAltDown())
+    // Preview the cut at the same snapped position used by mouseDown.
+    if (! view.locked && hoverX >= 0.0f && (view.cutTool || juce::ModifierKeys::currentModifiers.isAltDown()))
         if (auto c = clipAt (hoverX))
             if (! c->loop.load())
             {
-                const float cx = view.timeToX (snapTime (view.xToTime (hoverX, w), view.snap), w);
-                g.setColour (juce::Colours::white.withAlpha (0.85f));
-                g.drawVerticalLine ((int) std::lround (cx), 4.0f, (float) getHeight() - 4.0f);
+                const double time = snapTime (view.xToTime (hoverX, w), view.snap);
+                if (time > c->visibleStart() + 0.01 && time < c->end() - 0.01)
+                {
+                    g.setColour (juce::Colours::white.withAlpha (0.85f));
+                    g.drawVerticalLine ((int) std::lround (view.timeToX (time, w)), 4.0f, (float) getHeight() - 4.0f);
+                }
             }
 
     if (track->loadingClips.load() > 0)
