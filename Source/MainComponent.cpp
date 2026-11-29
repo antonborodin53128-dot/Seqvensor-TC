@@ -392,15 +392,10 @@ MainComponent::MainComponent()
                            "работают только плейлист и транспорт."_ru);
     lockButton.onClick = [this] { setLocked (lockButton.getToggleState()); };
     addAndMakeVisible (lockButton);
-    for (auto* button : { &snapButton, &cutButton })
-    {
-        button->setClickingTogglesState (true);
-        button->setColour (juce::TextButton::buttonOnColourId, Pal::accent);
-        button->setColour (juce::TextButton::textColourOnId, Pal::onAccent);
-    }
-    snapButton.setToggleState (timelineView.snap, juce::dontSendNotification);
+    snapButton.setTitle ("Привязка к сетке"_ru);
+    snapButton.setActive (timelineView.snap);
     snapButton.setTooltip ("Привязка к сетке при перемещении, подрезке и разрезании клипов"_ru);
-    snapButton.onClick = [this] { timelineView.snap = snapButton.getToggleState(); repaintTimeline(); };
+    snapButton.onClick = [this] { timelineView.snap = ! timelineView.snap; snapButton.setActive (timelineView.snap); repaintTimeline(); };
     addAndMakeVisible (snapButton);
 
     for (int division : { 1, 2, 4, 8, 16, 32, 64 })
@@ -415,8 +410,9 @@ MainComponent::MainComponent()
     };
     addAndMakeVisible (snapStep);
 
+    cutButton.setTitle ("Разрезать"_ru);
     cutButton.setTooltip ("Включить разрезание, затем щёлкнуть по клипу в нужном месте. Esc — выйти из режима."_ru);
-    cutButton.onClick = [this] { timelineView.cutTool = cutButton.getToggleState(); repaintTimeline(); };
+    cutButton.onClick = [this] { timelineView.cutTool = ! timelineView.cutTool; cutButton.setActive (timelineView.cutTool); repaintTimeline(); };
     addAndMakeVisible (cutButton);
 
 
@@ -569,14 +565,14 @@ void MainComponent::layoutTimelineParts()
     const int top = viewport.getY() - rulerH;
 
     auto strip = juce::Rectangle<int> (viewport.getX() + 8, top + 2, TrackComponent::headerWidth - 16, rulerH - 4);
-    lockButton.setBounds (strip.removeFromRight (30));
+    lockButton.setBounds (strip.removeFromLeft (30));
     strip.removeFromRight (6);
-    cutButton.setBounds (strip.removeFromRight (92));
+    cutButton.setBounds (strip.removeFromRight (32));
     strip.removeFromRight (6);
     snapStep.setBounds (strip.removeFromRight (62));
     strip.removeFromRight (4);
-    snapButton.setBounds (strip.removeFromRight (64));
-    statusLabel.setBounds (strip.withTrimmedRight (8));
+    snapButton.setBounds (strip.removeFromRight (32));
+    statusLabel.setBounds (strip.withTrimmedLeft (8).withTrimmedRight (8));
     ruler.setBounds (laneX, top, laneW, rulerH);
     scroller.setBounds (laneX, top - scrollerH, laneW, scrollerH);
     playhead.setBounds (laneX, top, laneW, rulerH + viewport.getHeight());
@@ -3288,7 +3284,7 @@ bool MainComponent::keyPressed (const juce::KeyPress& key)
     if (key == juce::KeyPress::escapeKey)
     {
         timelineView.cutTool = false;
-        cutButton.setToggleState (false, juce::dontSendNotification);
+        cutButton.setActive (false);
         timelineView.selected.clear();
         repaintTimeline();
         return true;
@@ -3961,7 +3957,7 @@ void MainComponent::setLocked (bool locked)
     {
         timelineView.selected.clear();
         timelineView.cutTool = false;
-        cutButton.setToggleState (false, juce::dontSendNotification);
+        cutButton.setActive (false);
     }
     snapButton.setEnabled (! locked);
     snapStep.setEnabled (! locked);

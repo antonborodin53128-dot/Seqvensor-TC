@@ -194,7 +194,7 @@ private:
     juce::Viewport viewport;
     TrackListArea trackList;
     LockButton lockButton;
-    juce::TextButton snapButton { "Сетка"_ru }, cutButton { "Разрезать"_ru };
+    IconButton snapButton { IconButton::Icon::Grid }, cutButton { IconButton::Icon::Scissors };
     juce::ComboBox snapStep;
     void setLocked (bool locked);
     struct DropLine : public juce::Component

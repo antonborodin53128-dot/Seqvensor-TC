@@ -1,4 +1,5 @@
 #include "Builtin.h"
+#include "DynamicsCore.h"
 #include "ReverbCore.h"
 #include "OverdriveCore.h"
 #include "AmpCore.h"
@@ -602,7 +603,7 @@ namespace
             auto r = getLocalBounds();
             header = r.removeFromTop (38);
             footer = r.removeFromBottom (28);
-            graph = r.reduced (46, 8).withTrimmedRight (30).toFloat();
+            graph = r.reduced (10, 8).toFloat();
 
             analyzerBtn.setBounds (header.getRight() - 700, 6, 160, 26);
             rangeBtn.setBounds (header.getRight() - 530, 6, 80, 26);
@@ -636,37 +637,24 @@ namespace
 
             const float range = currentRange();
 
-            // grid
-            g.setFont (11.0f);
-            for (float f : { 20.f, 30.f, 40.f, 50.f, 60.f, 70.f, 80.f, 90.f, 100.f, 200.f, 300.f, 400.f, 500.f, 600.f, 700.f, 800.f, 900.f,
-                             1000.f, 2000.f, 3000.f, 4000.f, 5000.f, 6000.f, 7000.f, 8000.f, 9000.f, 10000.f, 20000.f })
+            static constexpr float frequencies[] = { 20, 30, 40, 50, 60, 70, 80, 90, 100, 200, 300, 400, 500, 600, 700, 800, 900,
+                                                      1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 20000 };
+            auto isLabelled = [] (float f)
             {
-                const float x = freqToX (f);
-                const bool major = f == 20 || f == 50 || f == 100 || f == 200 || f == 500 || f == 1000 || f == 2000 || f == 5000 || f == 10000 || f == 20000;
-                g.setColour (juce::Colour (major ? 0xff262c38 : 0xff1a1f28));
-                g.drawVerticalLine ((int) x, gr.getY(), gr.getBottom());
-                if (major)
-                {
-                    g.setColour (muted);
-                    g.drawText (f >= 1000 ? juce::String ((int) (f / 1000)) + "k" : juce::String ((int) f),
-                                juce::Rectangle<float> (x - 20, gr.getBottom() - 16, 40, 14).toNearestInt(), juce::Justification::centred);
-                }
+                return f == 20 || f == 50 || f == 100 || f == 200 || f == 500
+                    || f == 1000 || f == 2000 || f == 5000 || f == 10000 || f == 20000;
+            };
+
+            for (float f : frequencies)
+            {
+                g.setColour (juce::Colour (isLabelled (f) ? 0xff262c38 : 0xff1a1f28));
+                g.drawVerticalLine ((int) std::round (freqToX (f)), gr.getY(), gr.getBottom());
             }
             for (int i = -4; i <= 4; ++i)
             {
-                const float db = range * (float) i / 4.0f;
-                const float y = dbToY (db);
+                const float y = dbToY (range * (float) i / 4.0f);
                 g.setColour (juce::Colour (i == 0 ? 0xff3a4152 : 0xff1f2430));
-                g.drawHorizontalLine ((int) y, gr.getX(), gr.getRight());
-                g.setColour (accent.withAlpha (0.85f));
-                g.drawText ((db > 0 ? "+" : "") + juce::String ((int) std::round (db)), juce::Rectangle<float> (gr.getX() - 40, y - 8, 36, 16).toNearestInt(),
-                            juce::Justification::centredRight);
-            }
-            for (int d = 0; d <= 100; d += 20)   // dBFS scale of the analyser on the right
-            {
-                g.setColour (muted);
-                g.drawText (juce::String (-d), juce::Rectangle<float> (gr.getRight() + 2, specToY ((float) -d) - 8, 30, 16).toNearestInt(),
-                            juce::Justification::centredLeft);
+                g.drawHorizontalLine ((int) std::round (y), gr.getX(), gr.getRight());
             }
 
             g.saveState();
@@ -738,6 +726,34 @@ namespace
                 g.drawText (juce::String (i + 1), juce::Rectangle<float> (c.x - 9, c.y - 9, 18, 18).toNearestInt(), juce::Justification::centred);
             }
             g.restoreState();
+
+            // Axes are drawn inside the graph so the spectrum can use the full width.
+            const auto labelTop = [&] (float y) { return juce::jlimit (gr.getY() + 2.0f, gr.getBottom() - 31.0f, y - 7.0f); };
+            g.setFont (11.0f);
+            for (float f : frequencies)
+                if (isLabelled (f))
+                {
+                    const float x = juce::jlimit (gr.getX(), gr.getRight() - 36.0f, freqToX (f) - 18.0f);
+                    g.setColour (muted);
+                    g.drawText (f >= 1000.0f ? juce::String ((int) (f / 1000.0f)) + "k" : juce::String ((int) f),
+                                juce::Rectangle<float> (x, gr.getBottom() - 16.0f, 36.0f, 14.0f).toNearestInt(), juce::Justification::centred);
+                }
+            for (int i = -4; i <= 4; ++i)
+            {
+                const float db = range * (float) i / 4.0f;
+                g.setColour (accent.withAlpha (0.85f));
+                g.drawText ((db > 0.0f ? "+" : "") + juce::String ((int) std::round (db)),
+                            juce::Rectangle<float> (gr.getX() + 4.0f, labelTop (dbToY (db)), 28.0f, 14.0f).toNearestInt(),
+                            juce::Justification::centredLeft);
+            }
+            for (int db = 0; db >= -100; db -= 20)
+            {
+                g.setColour (muted);
+                g.drawText (juce::String (db),
+                            juce::Rectangle<float> (gr.getRight() - 32.0f, labelTop (specToY ((float) db)), 28.0f, 14.0f).toNearestInt(),
+                            juce::Justification::centredRight);
+            }
+
 
             g.setColour (border);
             g.drawRoundedRectangle (gr, 6.0f, 1.0f);
@@ -1000,7 +1016,7 @@ namespace
             const float binHz = (float) sr / (float) Fft::N;
             juce::Path p;
             bool started = false;
-            float prevBin = graphMinHz / binHz;
+            float prevBin = graphMinHz / binHz, lastX = graph.getX();
             const int steps = juce::jmax (1, (int) std::ceil (graph.getWidth() / 2.0f));
             for (int i = 0; i <= steps; ++i)
             {
@@ -1020,6 +1036,7 @@ namespace
                     v = db[(size_t) k] * (1.0f - fr) + db[(size_t) k + 1] * fr;
                 }
                 prevBin = bin;
+                lastX = x;
                 const float tilt = 4.5f * std::log2 (f / 1000.0f);   // pink-noise slope compensation
                 const float y = specToY (juce::jlimit (-100.0f, 0.0f, v + tilt));
                 if (! started) { p.startNewSubPath (x, y); started = true; }
@@ -1030,7 +1047,7 @@ namespace
             if (filled)
             {
                 juce::Path f2 = p;
-                f2.lineTo (graph.getRight(), graph.getBottom());
+                f2.lineTo (lastX, graph.getBottom());
                 f2.lineTo (graph.getX(), graph.getBottom());
                 f2.closeSubPath();
                 g.setColour (fillColour);
@@ -1111,19 +1128,18 @@ namespace
 
     juce::AudioProcessorEditor* EqPlugin::createEditor() { return new EqEditor (*this); }
 
-    // ------------------------------------------------------------ compressor in the style of Waves H-Comp
-    // (without the Analog and Punch sections). Zero latency: feed-forward, peak detector, no look-ahead, no oversampling.
-    // Threshold 0..-48 dB, Ratio 1..50, Attack 0.5..100 ms, Release in ms or in note lengths (1/64 .. 2 bars, from a BPM
-    // value or from the host tempo), Output +-18 dB, Mix = dry/wet (parallel compression), Limiter = 0 dBFS safety ceiling.
+    // ------------------------------------------------------------ clean feed-forward compressor
+    // A linked RMS detector and optional program-dependent release drive a soft-knee gain stage.
+    // All processing is causal, with no look-ahead or oversampling.
+    const double kRelBeats[] = { 0.0625, 0.125, 0.25, 0.5, 1.0, 2.0, 4.0, 8.0 };
     const char* const kRelNotes[] = { "1/64", "1/32", "1/16", "1/8", "1/4", "1/2", "1 Bar", "2 Bar" };
-    const double kRelBeats[] = { 1.0 / 16, 1.0 / 8, 1.0 / 4, 1.0 / 2, 1.0, 2.0, 4.0, 8.0 }; // in quarter notes
 
     class CompEditor;
 
     class CompPlugin : public BuiltinBase
     {
     public:
-        CompPlugin() : BuiltinBase ("comp", "Compressor", "Hybrid compressor (zero latency)")
+        CompPlugin() : BuiltinBase ("comp", "Compressor", "Clean feed-forward compressor (zero latency)")
         {
             thresh = addLinear ("th", "Threshold", -48.0f, 0.0f, -18.0f);
             ratio = addFloat ("ra", "Ratio", 1.0f, 50.0f, 4.0f, 0.12f);
@@ -1140,6 +1156,8 @@ namespace
             juce::AudioProcessor::addParameter (limiter);
             meter = new juce::AudioParameterChoice (juce::ParameterID { "me", 1 }, "Meter", juce::StringArray { "IN", "GR", "OUT" }, 1);
             juce::AudioProcessor::addParameter (meter);
+            autoRelease = new juce::AudioParameterBool (juce::ParameterID { "ar", 1 }, "Auto Release", true);
+            juce::AudioProcessor::addParameter (autoRelease);
         }
 
         void processBlock (juce::AudioBuffer<float>& buf, juce::MidiBuffer&) override
@@ -1148,10 +1166,6 @@ namespace
             const int n = buf.getNumSamples(), nch = juce::jmin (2, buf.getNumChannels());
             if (nch == 0)
                 return;
-
-            const float th = thresh->get(), ra = ratio->get(), outG = juce::Decibels::decibelsToGain (output->get());
-            const float wet = mix->get() * 0.01f, dry = 1.0f - wet;
-            const bool lim = limiter->get();
 
             // release time in ms
             double relMs = release->get();
@@ -1168,76 +1182,39 @@ namespace
                 relMs = juce::jlimit (1.0, 4000.0, kRelBeats[relNote->getIndex()] * 60000.0 / tempo);
             }
 
-            const float atkC = std::exp (-1.0f / (float) (sr * 0.001 * (lim ? juce::jmin (0.5f, attack->get()) : attack->get())));
-            const float relC = std::exp (-1.0f / (float) (sr * 0.001 * relMs));
-            const float limRelC = std::exp (-1.0f / (float) (sr * 0.05));
-            const float slope = 1.0f / (lim ? juce::jmax (ra, 20.0f) : ra) - 1.0f;
-            constexpr float knee = 6.0f;
-
-            float peakIn = 0.0f, peakOut = 0.0f, minGain = 0.0f;
-            auto* d0 = buf.getWritePointer (0);
-            auto* d1 = nch > 1 ? buf.getWritePointer (1) : nullptr;
-
+            compressor.configure (sr, { thresh->get(), ratio->get(), mix->get() * 0.01f,
+                tcdynamics::gainForDb (output->get()), attack->get(), relMs, autoRelease->get(), limiter->get() });
+            float peakIn = 0.0f, peakOut = 0.0f;
+            auto* left = buf.getWritePointer (0);
+            auto* right = nch > 1 ? buf.getWritePointer (1) : nullptr;
             for (int i = 0; i < n; ++i)
             {
-                const float l = d0[i], r = d1 ? d1[i] : l;
-                const float level = juce::jmax (std::abs (l), std::abs (r));
-                peakIn = juce::jmax (peakIn, level);
-
-                const float lvlDb = 20.0f * std::log10 (juce::jmax (level, 1.0e-6f));
-                const float over = lvlDb - th;
-                float target = 0.0f; // wanted gain change in dB (<= 0)
-                if (2.0f * over > knee)
-                    target = slope * over;
-                else if (2.0f * over > -knee)
-                {
-                    const float x = over + knee * 0.5f;
-                    target = slope * x * x / (2.0f * knee);
-                }
-
-                // smoothing of the reduction (attack when it grows, release when it falls)
-                const float c = target < grDb ? atkC : relC;
-                grDb = target + c * (grDb - target);
-                minGain = juce::jmin (minGain, grDb);
-
-                float g = juce::Decibels::decibelsToGain (grDb) * outG;
-
-                // 0 dBFS safety ceiling of the limiter button
-                float lg = 1.0f;
-                if (lim)
-                {
-                    const float pk = level * juce::Decibels::decibelsToGain (grDb) * outG;
-                    const float need = pk > 1.0f ? 1.0f / pk : 1.0f;
-                    limGain = need < limGain ? need : need + limRelC * (limGain - need);
-                    lg = limGain;
-                }
-                else
-                    limGain = 1.0f;
-
-                const float yl = (l * g * lg) * wet + l * dry * outG;
-                const float yr = (r * g * lg) * wet + r * dry * outG;
-                d0[i] = yl;
-                if (d1) d1[i] = yr;
-                peakOut = juce::jmax (peakOut, juce::jmax (std::abs (yl), std::abs (yr)));
+                float l = left[i], r = right != nullptr ? right[i] : l;
+                peakIn = std::max ({ peakIn, std::abs (l), std::abs (r) });
+                compressor.process (l, r);
+                left[i] = l;
+                if (right != nullptr)
+                    right[i] = r;
+                peakOut = std::max ({ peakOut, std::abs (l), std::abs (r) });
             }
 
-            inLevel.store (peakIn);
-            outLevel.store (peakOut);
-            reduction.store (grDb);
+            tcdynamics::accumulatePeak (inLevel, peakIn);
+            tcdynamics::accumulatePeak (outLevel, peakOut);
+            reduction.store (compressor.gainReductionDb(), std::memory_order_relaxed);
         }
 
         juce::AudioProcessorEditor* createEditor() override;
 
         juce::AudioParameterFloat *thresh, *ratio, *attack, *release, *bpm, *output, *mix;
         juce::AudioParameterChoice *relNote, *sync, *meter;
-        juce::AudioParameterBool* limiter;
+        juce::AudioParameterBool *limiter, *autoRelease;
         std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, reduction { 0.0f };
 
     protected:
-        void prepare() override { grDb = 0.0f; limGain = 1.0f; }
+        void prepare() override { compressor = {}; }
 
     private:
-        float grDb = 0.0f, limGain = 1.0f;
+        tcdynamics::Compressor compressor;
     };
 
     class CompEditor : public juce::AudioProcessorEditor, private juce::Timer
@@ -1332,13 +1309,20 @@ namespace
             mOut.onClick = [this] { setChoice (*plug.meter, 2); };
 
             limBtn.setButtonText ("LIMITER");
-            limBtn.setClickingTogglesState (true);
-            limBtn.setColour (juce::TextButton::buttonColourId, bg2);
-            limBtn.setColour (juce::TextButton::buttonOnColourId, accent);
-            limBtn.setColour (juce::TextButton::textColourOffId, text_);
-            limBtn.setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
-            addAndMakeVisible (limBtn);
+            limBtn.setTooltip ("Apply a 0 dBFS sample-peak ceiling to the mixed output");
+            autoBtn.setButtonText ("AUTO RELEASE");
+            autoBtn.setTooltip ("Recover quickly from transients and more slowly from sustained compression");
+            for (auto* b : { &limBtn, &autoBtn })
+            {
+                b->setClickingTogglesState (true);
+                b->setColour (juce::TextButton::buttonColourId, bg2);
+                b->setColour (juce::TextButton::buttonOnColourId, accent);
+                b->setColour (juce::TextButton::textColourOffId, text_);
+                b->setColour (juce::TextButton::textColourOnId, juce::Colour (0xff15171c));
+                addAndMakeVisible (b);
+            }
             limA = std::make_unique<juce::ButtonParameterAttachment> (*p.limiter, limBtn);
+            autoA = std::make_unique<juce::ButtonParameterAttachment> (*p.autoRelease, autoBtn);
 
             startTimerHz (60);
             timerCallback();
@@ -1421,7 +1405,7 @@ namespace
             mGr.setBounds (top.removeFromRight (44));
             mIn.setBounds (top.removeFromRight (44));
             top.removeFromRight (8);
-            juce::ignoreUnused (top);
+            autoBtn.setBounds (top.removeFromRight (108));
             meterArea = juce::Rectangle<int> (getWidth() / 2 - 180, 46, 360, 130);
             r.removeFromTop (172);
             auto row1 = r.removeFromTop (118);
@@ -1483,8 +1467,8 @@ namespace
                 if (gr ? now < shown : now > shown) shown = now;
                 else shown += (now - shown) * 0.25f;
             };
-            follow (inShown, plug.inLevel.load(), false);
-            follow (outShown, plug.outLevel.load(), false);
+            follow (inShown, plug.inLevel.exchange (0.0f, std::memory_order_relaxed), false);
+            follow (outShown, plug.outLevel.exchange (0.0f, std::memory_order_relaxed), false);
             // the GR needle follows the real reduction (so attack and release are visible), the level needles are VU-like
             grShown += (plug.reduction.load() - grShown) * 0.6f;
             const int m = plug.meter->getIndex();
@@ -1499,8 +1483,8 @@ namespace
         juce::Label thL, raL, atL, reL, rnL, ouL, mxL, bpL;
         std::unique_ptr<juce::ParameterAttachment> thA;
         std::unique_ptr<juce::SliderParameterAttachment> raA, atA, reA, rnA, ouA, mxA, bpA;
-        juce::TextButton syncMs, syncBpm, syncHost, mIn, mGr, mOut, limBtn;
-        std::unique_ptr<juce::ButtonParameterAttachment> limA;
+        juce::TextButton syncMs, syncBpm, syncHost, mIn, mGr, mOut, limBtn, autoBtn;
+        std::unique_ptr<juce::ButtonParameterAttachment> limA, autoA;
         juce::Rectangle<int> meterArea;
         float inShown = 0.0f, outShown = 0.0f, grShown = 0.0f, needle = 0.0f;
         juce::Colour bg { 0xff15171c }, bg2 { 0xff262b36 }, border { 0xff2a2f3a }, accent { 0xffff9a2e }, text_ { 0xffe8eaf0 }, muted { 0xff8b93a7 };
@@ -1535,7 +1519,7 @@ namespace
             if (nch == 0)
                 return;
 
-            const float th = thresh->get(), hy = kHysteresis, rangeDb = range->get(), expand = ratio->get() - 1.0f;
+            const float th = thresh->get(), hy = kHysteresis, rangeDb = range->get(), ratioValue = ratio->get();
             const int holdSamples = (int) (sr * 0.001 * hold->get());
             const float atkC = std::exp (-1.0f / (float) (sr * 0.001 * attack->get()));
             const float relC = std::exp (-1.0f / (float) (sr * 0.001 * release->get()));
@@ -1549,14 +1533,13 @@ namespace
             }
             const bool filtered = lastLc > 21.0f || lastHc < 19900.0f;
 
-            float peakIn = 0.0f, peakOut = 0.0f;
+            float detectorPeak = 0.0f;
             auto* d0 = buf.getWritePointer (0);
             auto* d1 = nch > 1 ? buf.getWritePointer (1) : nullptr;
 
             for (int i = 0; i < n; ++i)
             {
                 const float l = d0[i], r = d1 ? d1[i] : l;
-                peakIn = juce::jmax (peakIn, juce::jmax (std::abs (l), std::abs (r)));
 
                 float dl = l, dr = r;
                 if (filtered)
@@ -1564,7 +1547,9 @@ namespace
                     dl = lp.process (0, hp.process (0, l));
                     dr = d1 ? lp.process (1, hp.process (1, r)) : dl;
                 }
-                const float lvlDb = 20.0f * std::log10 (juce::jmax (juce::jmax (std::abs (dl), std::abs (dr)), 1.0e-6f));
+                const float detectorLevel = std::max (std::abs (dl), std::abs (dr));
+                detectorPeak = std::max (detectorPeak, detectorLevel);
+                const float lvlDb = tcdynamics::levelDb (detectorLevel);
 
                 if (lvlDb > th)
                 {
@@ -1582,25 +1567,23 @@ namespace
                     holdLeft = juce::jmax (holdLeft, 0);
 
                 // below the threshold the gate expands downwards with the ratio, but never deeper than Range
-                const float target = open ? 1.0f : juce::Decibels::decibelsToGain (juce::jmax (rangeDb, -(th - lvlDb) * expand), -90.0f);
+                const float target = open ? 1.0f : tcdynamics::gainForDb (tcdynamics::gateReduction (lvlDb, th, rangeDb, ratioValue));
                 const float c = target > gain ? atkC : relC;
                 gain = target + c * (gain - target);
 
                 d0[i] = l * gain;
                 if (d1) d1[i] = r * gain;
-                peakOut = juce::jmax (peakOut, juce::jmax (std::abs (d0[i]), d1 ? std::abs (d1[i]) : 0.0f));
             }
 
-            inLevel.store (peakIn);
-            outLevel.store (peakOut);
-            reduction.store (juce::Decibels::gainToDecibels (gain, -90.0f));
+            tcdynamics::accumulatePeak (keyLevel, detectorPeak);
+            reduction.store (tcdynamics::levelDb (gain));
             isOpen.store (open);
         }
 
         juce::AudioProcessorEditor* createEditor() override;
 
         juce::AudioParameterFloat *thresh, *range, *attack, *hold, *release, *lowCut, *highCut, *ratio;
-        std::atomic<float> inLevel { 0.0f }, outLevel { 0.0f }, reduction { 0.0f };
+        std::atomic<float> keyLevel { 0.0f }, reduction { 0.0f };
         std::atomic<bool> isOpen { false };
 
     protected:
@@ -1656,9 +1639,7 @@ namespace
             g.drawText ("GATE", 20, 10, 120, 28, juce::Justification::centredLeft);
 
             const bool o = plug.isOpen.load();
-            g.setColour (o ? juce::Colour (0xff4cd964) : juce::Colour (0xff3a4152));
-            g.fillEllipse (110.0f, 18.0f, 12.0f, 12.0f);
-            g.setColour (muted);
+            g.setColour (o ? juce::Colour (0xff4cd964) : muted);
             g.setFont (juce::FontOptions (12.0f));
             g.drawText (o ? "OPEN" : "CLOSED", 128, 10, 70, 28, juce::Justification::centredLeft);
 
@@ -1738,7 +1719,7 @@ namespace
 
         juce::RangedAudioParameter& paramFor (Drag d) { return d == Threshold ? (juce::RangedAudioParameter&) *plug.thresh : d == LowCut ? (juce::RangedAudioParameter&) *plug.lowCut : (juce::RangedAudioParameter&) *plug.highCut; }
 
-        juce::Rectangle<float> plotRect() const { return { (float) transferArea.getX() + 84.0f, (float) transferArea.getY() + 4.0f, 252.0f, 252.0f }; }
+        juce::Rectangle<float> plotRect() const { return { (float) transferArea.getX() + 38.0f, (float) transferArea.getY() + 4.0f, 252.0f, 252.0f }; }
         float dbX (float db) const { return plotRect().getX() + (juce::jlimit (-100.0f, 0.0f, db) + 100.0f) / 100.0f * plotRect().getWidth(); }
         float thresholdX() const { return dbX (plug.thresh->get()); }
 
@@ -1842,21 +1823,21 @@ namespace
             g.setColour (juce::Colour (0xff3a4152));
             g.drawRect (plot);
 
-            // input level meter (left of the dB labels)
-            auto m = juce::Rectangle<float> ((float) transferArea.getX() + 6.0f, plot.getY(), 14.0f, plot.getHeight());
+            // Read the same filtered detector that drives the gate, against the plot's dB scale.
+            auto m = juce::Rectangle<float> (plot.getRight() + 8.0f, plot.getY(), 14.0f, plot.getHeight());
             auto m2 = m.translated (20.0f, 0.0f);
             g.setColour (juce::Colour (0xff1a1d24));
             g.fillRect (m);
             g.fillRect (m2);
-            const float inDb = juce::Decibels::gainToDecibels (inShown, -100.0f);
+            const float keyDb = tcdynamics::levelDb (keyShown);
             g.setColour (accent);
-            g.fillRect (m.withTop (Y (inDb)));
+            g.fillRect (m.withTop (Y (keyDb)));
             // gain reduction meter: grows from the top downwards
             g.setColour (juce::Colour (0xff4cd964));
             g.fillRect (m2.withHeight (juce::jlimit (0.0f, 1.0f, -grShown / 100.0f) * m2.getHeight()));
             g.setColour (muted);
             g.setFont (juce::FontOptions (10.0f, juce::Font::bold));
-            g.drawText ("IN", m.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
+            g.drawText ("KEY", m.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
             g.drawText ("GR", m2.withY (plot.getBottom() + 2.0f).withHeight (14.0f).expanded (4.0f, 0.0f), juce::Justification::centred);
 
             // reference diagonal
@@ -1864,21 +1845,22 @@ namespace
             g.drawLine (X (-100.0f), Y (-100.0f), X (0.0f), Y (0.0f), 1.0f);
 
             // transfer curve
-            const float th = plug.thresh->get(), rg = plug.range->get(), ex = plug.ratio->get() - 1.0f;
+            const float th = plug.thresh->get(), rg = plug.range->get(), ratio = plug.ratio->get();
             juce::Path path;
             for (int i = 0; i <= 100; ++i)
             {
                 const float in = -100.0f + (float) i;
-                const float out = in >= th ? in : in + juce::jmax (rg, -(th - in) * ex);
+                const float out = in + tcdynamics::gateReduction (in, th, rg, ratio);
                 const auto pt = juce::Point<float> (X (in), Y (out));
                 if (i == 0) path.startNewSubPath (pt); else path.lineTo (pt);
             }
             g.setColour (accent);
             g.strokePath (path, juce::PathStrokeType (2.5f));
 
-            // threshold line with a grip: drag it with the mouse
+            // Opening threshold on the curve and the detector meter, in the same dBFS units.
             g.setColour (juce::Colour (0xc0ff9a2e));
             g.drawVerticalLine ((int) X (th), plot.getY(), plot.getBottom());
+            g.drawHorizontalLine ((int) Y (th), m.getX() - 2.0f, m.getRight() + 2.0f);
             juce::Path grip;
             grip.addTriangle (X (th) - 7.0f, plot.getY(), X (th) + 7.0f, plot.getY(), X (th), plot.getY() + 11.0f);
             g.setColour (accent);
@@ -1886,11 +1868,6 @@ namespace
             g.setColour (text_);
             g.setFont (juce::FontOptions (11.0f, juce::Font::bold));
             g.drawText (juce::String (th, 1) + " dB", juce::Rectangle<float> (X (th) - 30.0f, plot.getBottom() - 18.0f, 60.0f, 14.0f), juce::Justification::centred);
-
-            // live point
-            const float outDb = inDb + grShown;
-            g.setColour (juce::Colours::white);
-            g.fillEllipse (X (inDb) - 4.5f, Y (outDb) - 4.5f, 9.0f, 9.0f);
 
             g.setColour (muted);
             g.setFont (juce::FontOptions (11.0f));
@@ -1916,8 +1893,8 @@ namespace
 
         void timerCallback() override
         {
-            const float now = plug.inLevel.load();
-            if (now > inShown) inShown = now; else inShown += (now - inShown) * 0.2f;
+            const float now = plug.keyLevel.exchange (0.0f, std::memory_order_relaxed);
+            if (now > keyShown) keyShown = now; else keyShown += (now - keyShown) * 0.2f;
             grShown += (plug.reduction.load() - grShown) * 0.6f;
             repaint (transferArea);
             repaint (filterArea);
@@ -1930,7 +1907,7 @@ namespace
         std::unique_ptr<juce::SliderParameterAttachment> thA, rgA, atA, hoA, reA, lcA, hcA, raA;
         juce::Rectangle<int> transferArea, filterArea;
         Drag drag = None;
-        float inShown = 0.0f, grShown = 0.0f;
+        float keyShown = 0.0f, grShown = 0.0f;
         juce::Colour bg { 0xff15171c }, bg2 { 0xff262b36 }, accent { 0xffff9a2e }, text_ { 0xffe8eaf0 }, muted { 0xff8b93a7 };
     };
 

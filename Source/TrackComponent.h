@@ -56,7 +56,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Copy, Record, Power };
+    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Copy, Record, Power, Grid, Scissors };
 
     explicit IconButton (Icon i) : juce::Button ({}), icon (i) {}
 
@@ -131,6 +131,26 @@ public:
                     g.strokePath (ring, juce::PathStrokeType (2.5f, juce::PathStrokeType::curved, juce::PathStrokeType::rounded));
                 }
                 break;
+            case Icon::Grid:
+            {
+                const float side = s * 2.3f;
+                g.drawRoundedRectangle (juce::Rectangle<float> (side, side).withCentre (c), 1.5f, 1.4f);
+                g.drawLine (c.x, c.y - side * 0.5f, c.x, c.y + side * 0.5f, 1.3f);
+                g.drawLine (c.x - side * 0.5f, c.y, c.x + side * 0.5f, c.y, 1.3f);
+                break;
+            }
+            case Icon::Scissors:
+            {
+                const float radius = s * 0.48f;
+                for (float sign : { -1.0f, 1.0f })
+                {
+                    const auto ring = juce::Point<float> (c.x + sign * s * 0.8f, c.y + s * 0.72f);
+                    g.drawEllipse (juce::Rectangle<float> (radius * 2.0f, radius * 2.0f).withCentre (ring), 1.4f);
+                    g.drawLine (ring.x - sign * radius * 0.55f, ring.y - radius * 0.75f,
+                                c.x - sign * s, c.y - s * 1.1f, 1.5f);
+                }
+                break;
+            }
             case Icon::Power:
             {
                 const float rr = s * 1.15f;
