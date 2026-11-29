@@ -31,6 +31,13 @@ namespace
     constexpr float noteThreshold = 0.25f;
 
     juce::String lastError;
+    std::mutex errorLock;
+
+    void setKeyError (const juce::String& error)
+    {
+        std::lock_guard<std::mutex> lock (errorLock);
+        lastError = error;
+    }
 
    #if JUCE_WINDOWS
     // The ONNX Runtime DLL and the model are inside the exe (resources). The DLL is unpacked next to the settings
@@ -64,7 +71,7 @@ namespace
                 const void* model = nullptr; size_t modelSize = 0;
                 if (! getResource (IDR_ORT_DLL, dll, dllSize) || ! getResource (IDR_MODEL, model, modelSize))
                 {
-                    lastError = "нет встроенных ресурсов"_ru;
+                    setKeyError ("нет встроенных ресурсов"_ru);
                     return;
                 }
 
@@ -77,14 +84,14 @@ namespace
                     juce::TemporaryFile tmp (file);
                     if (! tmp.getFile().replaceWithData (dll, dllSize) || ! tmp.overwriteTargetFileWithTemporary())
                     {
-                        lastError = "не удалось распаковать onnxruntime.dll"_ru;
+                        setKeyError ("не удалось распаковать onnxruntime.dll"_ru);
                         return;
                     }
                 }
 
                 if (LoadLibraryExW (file.getFullPathName().toWideCharPointer(), nullptr, LOAD_WITH_ALTERED_SEARCH_PATH) == nullptr)
                 {
-                    lastError = "не удалось загрузить onnxruntime.dll, код "_ru + juce::String ((int) GetLastError());
+                    setKeyError ("не удалось загрузить onnxruntime.dll, код "_ru + juce::String ((int) GetLastError()));
                     return;
                 }
 
@@ -98,7 +105,7 @@ namespace
             }
             catch (const std::exception& e)
             {
-                lastError = juce::String::fromUTF8 (e.what());
+                setKeyError (juce::String::fromUTF8 (e.what()));
             }
         }
     };
@@ -131,7 +138,7 @@ namespace
         }
         catch (const std::exception& e)
         {
-            lastError = juce::String::fromUTF8 (e.what());
+            setKeyError (juce::String::fromUTF8 (e.what()));
             return false;
         }
     }
@@ -195,7 +202,7 @@ namespace
     }
 }
 
-KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
+KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_t maxWindows)
 {
     KeyHist result;
    #if JUCE_WINDOWS
@@ -210,19 +217,28 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
     audio.insert (audio.begin(), (size_t) overlapLen / 2, 0.0f);
     std::vector<float> window ((size_t) windowLen), notes;
 
-    for (size_t pos = 0; pos < audio.size(); pos += (size_t) hopLen)
+    const size_t totalWindows = (audio.size() + hopLen - 1) / hopLen;
+    const size_t count = maxWindows > 0 ? std::min (totalWindows, maxWindows) : totalWindows;
+    const auto massScale = (float) totalWindows / (float) count;
+    for (size_t i = 0; i < count; ++i)
     {
+        const size_t pos = i * totalWindows / count * hopLen;
         const size_t have = std::min ((size_t) windowLen, audio.size() - pos);
-        std::copy (audio.begin() + (long) pos, audio.begin() + (long) (pos + have), window.begin());
-        std::fill (window.begin() + (long) have, window.end(), 0.0f);
-
+        const float* samples = audio.data() + pos;
         double energy = 0.0;
-        for (size_t i = 0; i < have; ++i)
-            energy += (double) window[i] * window[i];
-        if (std::sqrt (energy / (double) have) < 0.0015)   // silence: the network would only invent notes
+        for (size_t sample = 0; sample < have; ++sample)
+            energy += (double) samples[sample] * samples[sample];
+        if (std::sqrt (energy / (double) have) < 0.0015)
             continue;
 
-        if (! runWindow (n, window.data(), notes))
+        if (have < (size_t) windowLen)
+        {
+            std::copy_n (samples, have, window.data());
+            std::fill (window.begin() + have, window.end(), 0.0f);
+            samples = window.data();
+        }
+
+        if (! runWindow (n, samples, notes))
             return result;
 
         // the frames at both ends of a window overlap their neighbours: the middle ones are used
@@ -231,7 +247,7 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
             {
                 const float p = notes[(size_t) f * numPitches + (size_t) m] - noteThreshold;
                 if (p > 0.0f)
-                    result.v[(m + 21) % 12] += p;
+                    result.v[(m + 21) % 12] += p * massScale;
             }
     }
 
@@ -239,7 +255,7 @@ KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate)
         result.mass += x;
     result.valid = result.mass > 1.0f;
    #else
-    juce::ignoreUnused (mono, sampleRate);
+    juce::ignoreUnused (mono, sampleRate, maxWindows);
    #endif
     return result;
 }
@@ -303,5 +319,6 @@ juce::String keyNameFull (int tonic, bool minor)
 
 juce::String keyEngineError()
 {
+    std::lock_guard<std::mutex> lock (errorLock);
     return lastError;
 }

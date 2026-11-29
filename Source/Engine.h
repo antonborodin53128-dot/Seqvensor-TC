@@ -140,7 +140,7 @@ public:
     double getBeatSeconds() const { return 60.0 / getBpm(); }
 
     // Audio clips (message thread). The file is decoded on a background thread.
-    // `done`: the clip is on the track (right after decoding). `analysed`: tempo and key of the file are known
+    // `done`: the clip is on the track (right after decoding). `analysed`: tempo of the file is known
     // (a background job; instant for files seen before, the results are cached).
     void addClipFromFile (const std::shared_ptr<Track>& track, const juce::File& file, double startSeconds,
                           std::function<void (std::shared_ptr<Clip> clip, const juce::String& error)> done = {},
@@ -259,9 +259,10 @@ private:
     void loadAnalysisCache();
     void pruneAnalysisCache();
     std::atomic<bool> pruning { false };
-    static void applyAnalysis (ClipData& d, const FileAnalysis& a);
+    enum class AnalysisPart { both, tempo, key };
     void applyAnalysisLater (std::weak_ptr<Track> weak, std::weak_ptr<Clip> weakClip, std::shared_ptr<ClipData> data,
-                             FileAnalysis a, std::function<void (std::shared_ptr<Clip>)> analysed);
+                             FileAnalysis a, std::function<void (std::shared_ptr<Clip>)> analysed,
+                             AnalysisPart part = AnalysisPart::both);
 
     double currentSampleRate = 48000.0;
     std::atomic<bool> recording { false };

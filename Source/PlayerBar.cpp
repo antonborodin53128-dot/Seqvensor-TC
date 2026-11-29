@@ -3,7 +3,7 @@
 
 namespace
 {
-    const char* tabNames[3] = { "Seq", "Playlist", "Tracks" };
+    const juce::String tabNames[3] = { "Секв."_ru, "Плейлисты"_ru, "Треки"_ru };
 }
 
 PlayerBar::PlayerBar() : list ("songs", nullptr)
@@ -161,7 +161,7 @@ void PlayerBar::paint (juce::Graphics& g)
         }
         g.setColour (on ? Pal::onAccent : Pal::text);
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        g.drawText (i < 3 ? tabNames[i] : "QR", tr.toNearestInt(), juce::Justification::centred);
+        g.drawFittedText (i < 3 ? tabNames[i] : juce::String ("QR"), tr.toNearestInt(), juce::Justification::centred, 1, 0.65f);
     }
 
     // list background / collapsed summary

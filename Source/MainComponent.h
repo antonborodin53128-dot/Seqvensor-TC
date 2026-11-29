@@ -15,7 +15,8 @@ class PluginWindow : public juce::DocumentWindow
 {
 public:
     PluginWindow (juce::AudioPluginInstance& pluginToShow, std::function<void (PluginWindow*)> onCloseRequested,
-                  std::function<bool()> isBypassed = {}, std::function<void()> toggleBypass = {});
+                  std::function<bool()> isBypassed, std::function<void()> toggleBypass,
+                  std::function<void (juce::Component&)> showPresets);
 
     void closeButtonPressed() override { if (onClose) onClose (this); }
     juce::AudioPluginInstance* getPlugin() const { return plugin; }
@@ -81,6 +82,7 @@ private:
     void showSlotMenu (const std::shared_ptr<Track>& track, int slotIndex, juce::Component* anchor);
     void showOutputMenu (const std::shared_ptr<Track>& track, juce::Component* anchor);
     void loadPluginIntoSlot (const std::shared_ptr<Track>& track, int slotIndex, const juce::PluginDescription& desc);
+    void showPluginPresets (juce::AudioPluginInstance*, const juce::PluginDescription&, juce::Component&);
     void openPluginEditor (const std::shared_ptr<Track>& track, int slotIndex);
     void slotDropped (const std::shared_ptr<Track>& target, int targetIndex, const juce::String& payload, bool copy);
     void closeEditorsFor (juce::AudioPluginInstance* plugin);
@@ -174,9 +176,9 @@ private:
     // top bar
     IconButton menuButton { IconButton::Icon::Menu };
     TempoControl bpmSlider;
-    juce::TextButton tapButton { "Tap" };
+    juce::TextButton tapButton { "Отбить"_ru };
     bool liveKeyReset = false;                                 // the live key was dropped after silence (until the next signal)
-    juce::TextButton keyLabel { "key" };                       // click: menu with the key of the mix
+    juce::TextButton keyLabel { "Тон"_ru };                       // click: menu with the key of the mix
     juce::TextButton keyDown { "-" }, keyUp { "+" };           // transposition of the whole mix, semitones
     IconButton analysisButton { IconButton::Icon::Gear };
     juce::Label cpuLabel;

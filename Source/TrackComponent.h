@@ -259,7 +259,7 @@ public:
 };
 
 // Vertical stereo level meter.
-class LevelMeter : public juce::Component
+class LevelMeter : public juce::Component, public juce::SettableTooltipClient
 {
 public:
     // peak: instantaneous peak of the last interval; rms: its RMS. The bar shows the loudness (VU-like, smoothed);
@@ -271,8 +271,8 @@ public:
         lastTime = now;
         const float attack = 1.0f - std::exp (-dt / 40.0f), release = 1.0f - std::exp (-dt / 300.0f);
         auto follow = [&] (float& shown, float in) { shown += (in - shown) * (in > shown ? attack : release); };
-        follow (barL, rmsL * 1.4142f);   // +3 dB: a full-scale sine reads 0 dB
-        follow (barR, rmsR * 1.4142f);
+        follow (barL, rmsL);
+        follow (barR, rmsR);
         auto hold = [&] (float& h, double& at, float in)
         {
             if (in >= h)
@@ -298,18 +298,35 @@ public:
         const float gap = 2.0f;
         const float w = (inner.getWidth() - gap) / 2.0f;
 
-        auto norm = [] (float level) { return juce::jlimit (0.0f, 1.0f, (juce::Decibels::gainToDecibels (level, -48.0f) + 48.0f) / 48.0f); };
+        constexpr float floorDb = -48.0f, ceilingDb = 10.0f;
+        const auto dbY = [&] (float db)
+        {
+            return inner.getBottom() - inner.getHeight() * juce::jlimit (0.0f, 1.0f, (db - floorDb) / (ceilingDb - floorDb));
+        };
+        const float zeroY = dbY (0.0f);
         auto drawBar = [&] (float x, float width, float level, float peak)
         {
-            const float db = juce::Decibels::gainToDecibels (level, -48.0f);
-            const float h = inner.getHeight() * norm (level);
-            g.setColour (db > -3.0f ? Pal::red : db > -12.0f ? Pal::yellow : Pal::green);
-            g.fillRoundedRectangle (x, inner.getBottom() - h, width, h, 1.5f);
-            if (peak > 0.0005f)
+            const float y = dbY (juce::Decibels::gainToDecibels (level, floorDb));
+            const float greenTop = juce::jmax (y, zeroY);
+            g.setColour (Pal::green);
+            g.fillRect (x, greenTop, width, inner.getBottom() - greenTop);
+            if (y < zeroY)
             {
-                const float py = inner.getBottom() - inner.getHeight() * norm (peak);
-                g.setColour (juce::Decibels::gainToDecibels (peak, -48.0f) > -1.0f ? Pal::red : Pal::text);
-                g.fillRect (x, py, width, 1.5f);
+                g.setColour (Pal::yellow);
+                g.fillRect (x, y, width, zeroY - y);
+            }
+
+            g.setColour (Pal::text.withAlpha (0.45f));
+            g.fillRect (x, zeroY, width, 1.0f);
+            if (peak > 0.0f)
+            {
+                const float peakDb = juce::Decibels::gainToDecibels (peak, floorDb);
+                if (peakDb > floorDb)
+                {
+                    const float py = dbY (peakDb);
+                    g.setColour (peakDb >= ceilingDb ? Pal::red : Pal::text);
+                    g.fillRect (x, py, width, peakDb >= ceilingDb ? 3.0f : 1.5f);
+                }
             }
         };
 
@@ -498,13 +515,13 @@ private:
                                              IconButton (IconButton::Icon::Arrow) };
     bool slotUsed[Track::numSlots] {};
 
-    StateButton muteButton { "MUTE", StateButton::Style::Text };
-    StateButton soloButton { "SOLO", StateButton::Style::Text };
+    StateButton muteButton { "Звук"_ru, StateButton::Style::Text };
+    StateButton soloButton { "Соло"_ru, StateButton::Style::Text };
     PanKnobLook panLook;
     juce::Slider panSlider;
-    StateButton recButton { "REC", StateButton::Style::Dot };
+    StateButton recButton { "Зап."_ru, StateButton::Style::Dot };
     juce::ToggleButton compButton { "Комп."_ru };
-    StateButton monoButton { "ST", StateButton::Style::Text };   // MONO / ST (stereo)
+    StateButton monoButton { "Стерео"_ru, StateButton::Style::Text };   // MONO / ST (stereo)
 
     PeakReadout readout;
     juce::Slider fader;

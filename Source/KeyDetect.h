@@ -24,7 +24,7 @@ struct KeyGuess
 };
 
 // Blocking (about a second per minute of audio): call from a background thread.
-KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate);
+KeyHist computeKeyHist (const std::vector<float>& mono, double sampleRate, size_t maxWindows = 0);
 
 // The histogram does not have to be normalised.
 KeyGuess guessKey (const float* hist);

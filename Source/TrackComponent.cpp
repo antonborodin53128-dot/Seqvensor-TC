@@ -108,8 +108,8 @@ TrackComponent::TrackComponent (Engine& engineToUse, std::shared_ptr<Track> trac
 
     monoButton.setColours (Pal::accent.darker (0.5f), Pal::surface, Pal::accent, Pal::hairline, Pal::textDim);
     monoButton.setToggleState (track->mono.load(), juce::dontSendNotification);
-    monoButton.setButtonText (track->mono.load() ? "MONO" : "ST");
-    monoButton.setTooltip ("MONO / ST: дорожка в моно (один канал, меньше нагрузки, выход на один канал) или в стерео"_ru);
+    monoButton.setButtonText (track->mono.load() ? "Моно"_ru : "Стерео"_ru);
+    monoButton.setTooltip ("дорожка в моно (один канал, меньше нагрузки, выход на один канал) или в стерео"_ru);
     monoButton.onClick = [this]
     {
         track->setMono (monoButton.getToggleState());   // a short fade while the plugins change their layout
@@ -139,6 +139,7 @@ TrackComponent::TrackComponent (Engine& engineToUse, std::shared_ptr<Track> trac
         readout.setFaderDb ((double) db);
     };
     addAndMakeVisible (fader);
+    meter.setTooltip ("Уровень дорожки после обработки и фейдера: зелёный до 0 дБFS, жёлтый до +10 дБFS, красный пик от +10 дБFS."_ru);
     addAndMakeVisible (meter);
 
     addAndMakeVisible (lane);
@@ -190,7 +191,7 @@ void TrackComponent::refreshAll()
             b.setButtonText (slot->description.name);
             b.setColour (juce::TextButton::buttonColourId, slot->bypass.load() ? Pal::surfaceHi : Pal::accent.withMultipliedBrightness (0.5f));
             b.setColour (juce::TextButton::textColourOffId, juce::Colours::white);
-            b.setTooltip ("Левая кнопка - открыть плагин, правая - bypass. "_ru + slot->description.manufacturerName + " - " + slot->description.name);
+            b.setTooltip ("Левая кнопка - открыть плагин, правая — включить или выключить. "_ru + slot->description.manufacturerName + " - " + slot->description.name);
         }
         slotArrows[i].setVisible (slot != nullptr);
     }
@@ -206,7 +207,7 @@ void TrackComponent::refreshAll()
                                              : "Выход: "_ru + juce::String (pair * 2 + 1) + "-" + juce::String (pair * 2 + 2));
 
     monoButton.setToggleState (isMono, juce::dontSendNotification);
-    monoButton.setButtonText (isMono ? "MONO" : "ST");
+    monoButton.setButtonText (isMono ? "Моно"_ru : "Стерео"_ru);
     panSlider.setVisible (channel < 0);   // one output channel needs no pan
 
     resized();

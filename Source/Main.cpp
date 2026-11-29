@@ -1,4 +1,5 @@
 #include "MainComponent.h"
+#include "Russian.h"
 
 class TCApplication : public juce::JUCEApplication
 {
@@ -9,6 +10,7 @@ public:
 
     void initialise (const juce::String&) override
     {
+        installRussianTranslations();
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
     }
 

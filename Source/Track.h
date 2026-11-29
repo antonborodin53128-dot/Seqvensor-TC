@@ -75,6 +75,7 @@ public:
     int getNumPlugins() const;
     int computeLatencySamples() const;
     int getCachedLatencySamples() const { return cachedLatency.load(); }
+    void applyPluginState (juce::AudioPluginInstance&, const juce::MemoryBlock&);
     void refreshLatency() { cachedLatency.store (computeLatencySamples()); }
 
     // Mono / stereo (message thread). The audio fades out for a moment, the plugins get the new channel layout,

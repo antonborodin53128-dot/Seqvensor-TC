@@ -609,25 +609,6 @@ void Track::processChunk (const float* const* inputs, int numInputs,
         }
     }
 
-    // the meter shows the level of the audio itself (after the plugins, before the metronome click, the fader and mute),
-    // so neither the click nor the fader changes what the meter reads
-    {
-        float pl = 0.0f, pr = 0.0f;
-        double sl = 0.0, sr2 = 0.0;
-        for (int i = 0; i < n; ++i)
-        {
-            pl = juce::jmax (pl, std::abs (l[i]));
-            pr = juce::jmax (pr, std::abs (r[i]));
-            sl += (double) l[i] * l[i];
-            sr2 += (double) r[i] * r[i];
-        }
-        peakL.store (juce::jmax (pl, peakL.load()));
-        peakR.store (juce::jmax (pr, peakR.load()));
-        const float rl = (float) std::sqrt (sl / (double) juce::jmax (1, n)), rr = (float) std::sqrt (sr2 / (double) juce::jmax (1, n));
-        rmsL.store (juce::jmax (rl, rmsL.load()));
-        rmsR.store (juce::jmax (rr, rmsR.load()));
-    }
-
     juce::FloatVectorOperations::add (l, clickBuf.getReadPointer (0), n);
     juce::FloatVectorOperations::add (r, clickBuf.getReadPointer (1), n);
 
@@ -693,6 +674,29 @@ void Track::processChunk (const float* const* inputs, int numInputs,
         juce::FloatVectorOperations::clear (r, n);
     }
 
+    // Measure the actual track output after the effects, fader, pan and mute.
+    {
+        float pl = 0.0f, pr = 0.0f;
+        double sl = 0.0, sr2 = 0.0;
+        for (int i = 0; i < n; ++i)
+        {
+            pl = juce::jmax (pl, std::abs (l[i]));
+            pr = juce::jmax (pr, std::abs (r[i]));
+            sl += (double) l[i] * l[i];
+            sr2 += (double) r[i] * r[i];
+        }
+        auto publishMax = [] (std::atomic<float>& value, float level)
+        {
+            auto previous = value.load (std::memory_order_relaxed);
+            while (previous < level && ! value.compare_exchange_weak (previous, level, std::memory_order_relaxed)) {}
+        };
+        publishMax (peakL, pl);
+        publishMax (peakR, pr);
+        const auto count = (double) juce::jmax (1, n);
+        publishMax (rmsL, (float) std::sqrt (sl / count));
+        publishMax (rmsR, (float) std::sqrt (sr2 / count));
+    }
+
     if (singleOut)
     {
         if (outCh < numOutputs && outputs[outCh] != nullptr)
@@ -710,6 +714,15 @@ void Track::processChunk (const float* const* inputs, int numInputs,
         juce::FloatVectorOperations::add (outputs[outL] + offset, l, n);
     if (outR < numOutputs && outputs[outR] != nullptr)
         juce::FloatVectorOperations::add (outputs[outR] + offset, r, n);
+}
+
+void Track::applyPluginState (juce::AudioPluginInstance& plugin, const juce::MemoryBlock& state)
+{
+    {
+        const juce::ScopedLock lock (chainLock);
+        plugin.setStateInformation (state.getData(), (int) state.getSize());
+    }
+    refreshLatency();
 }
 
 void Track::runChain (int n, bool isMono)

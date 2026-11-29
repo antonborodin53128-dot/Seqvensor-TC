@@ -237,7 +237,7 @@ void Engine::addPluginToTrack (const std::shared_ptr<Track>& track, int slotInde
             if (instance == nullptr || trackPtr == nullptr)
             {
                 if (done)
-                    done (false, error.isNotEmpty() ? error : juce::String ("Track was removed"));
+                    done (false, error.isNotEmpty() ? error : "Дорожка удалена"_ru);
                 return;
             }
 
@@ -395,10 +395,10 @@ juce::String Engine::describeState() const
 {
     juce::String d;
     if (auto* dev = deviceManager.getCurrentAudioDevice())
-        d << dev->getTypeName() << " / " << dev->getName() << " " << dev->getCurrentSampleRate() << "Hz blk "
+        d << dev->getTypeName() << " / " << dev->getName() << " " << dev->getCurrentSampleRate() << " Гц, буфер "_ru
           << dev->getCurrentBufferSizeSamples() << " playing=" << (int) dev->isPlaying();
     else
-        d << "NO DEVICE";
+        d << "Нет устройства"_ru;
     d << " | cb=" << (juce::int64) callbackCount.load() << " lockFail=" << (juce::int64) lockFailures.load()
       << " clock=" << clockNow.load() << " running=" << (int) clockRunning.load() << " cmd=" << command.load()
       << " paused=" << (int) paused.load() << " songEnd=" << songEnd.load() << " bpm=" << getBpm()
@@ -1052,14 +1052,6 @@ void Engine::pruneAnalysisCache()
         getDataDirectory().getChildFile ("analysis-cache.txt").replaceWithText (text);
 }
 
-void Engine::applyAnalysis (ClipData& d, const FileAnalysis& a)
-{
-    d.tempoConfidence = a.confidence;
-    d.fileBpm = a.confidence >= tempoMinConfidence ? a.bpm : 0.0;
-    d.keyMass = a.mass;
-    std::copy (a.hist, a.hist + 12, d.keyHist);
-}
-
 std::shared_ptr<Clip> Engine::splitClip (const std::shared_ptr<Track>& track, const std::shared_ptr<Clip>& clip, double time)
 {
     if (track == nullptr || clip == nullptr || clip->loop.load())
@@ -1145,42 +1137,46 @@ void Engine::addClipFromFile (const std::shared_ptr<Track>& track, const juce::F
                 FileAnalysis a;
                 if (! findCached (key, a))
                 {
-                    // tempo and key are slow: they run one clip at a time in the analysis pool
                     analysisPool.addJob ([this, weak, weakClip, data, key, analysed]
                     {
                         if (weakClip.expired())
                             return;
-                        const auto t0 = juce::Time::getMillisecondCounterHiRes();
+
+                        const auto started = juce::Time::getMillisecondCounterHiRes();
                         std::vector<float> mono;
                         data->getMono (mono, (int) (data->sampleRate * 150.0));
                         const auto found = detectTempoEx (mono, data->sampleRate);
-                        const auto t1 = juce::Time::getMillisecondCounterHiRes();
+                        const auto tempoMs = (int) (juce::Time::getMillisecondCounterHiRes() - started);
+                        FileAnalysis result;
+                        result.bpm = found.bpm;
+                        result.confidence = found.confidence;
+                        applyAnalysisLater (weak, weakClip, data, result, analysed, AnalysisPart::tempo);
 
-                        // the key is judged from up to 90 s from the middle of the file
-                        const size_t keep = (size_t) (data->sampleRate * 90.0);
-                        KeyHist kh;
-                        if (mono.size() > keep)
+                        // Queue key detection behind the other stems waiting for their tempo.
+                        analysisPool.addJob ([this, weak, weakClip, data, key, result, tempoMs] () mutable
                         {
-                            const auto from = mono.begin() + (long) ((mono.size() - keep) / 2);
-                            kh = computeKeyHist (std::vector<float> (from, from + (long) keep), data->sampleRate);
-                        }
-                        else
-                            kh = computeKeyHist (mono, data->sampleRate);
-                        const auto t2 = juce::Time::getMillisecondCounterHiRes();
+                            if (weakClip.expired())
+                                return;
 
-                        FileAnalysis r;
-                        r.bpm = found.bpm;
-                        r.confidence = found.confidence;
-                        if (kh.valid)
-                        {
-                            r.mass = kh.mass;
-                            std::copy (kh.v, kh.v + 12, r.hist);
-                        }
-                        if (kh.valid || keyEngineError().isEmpty())
-                            storeCached (key, r);   // a failed network must not be remembered as "no notes"
-                        logLine ("analysis " + data->name + ": tempo " + juce::String ((int) (t1 - t0)) + " ms, key "
-                                 + juce::String ((int) (t2 - t1)) + " ms (" + keyEngineError() + ")");
-                        applyAnalysisLater (weak, weakClip, data, r, analysed);
+                            const auto started = juce::Time::getMillisecondCounterHiRes();
+                            const int keep = (int) (data->sampleRate * 90.0);
+                            const int tempoSamples = juce::jmin (data->numSamples, (int) (data->sampleRate * 150.0));
+                            std::vector<float> mono;
+                            data->getMono (mono, keep, juce::jmax (0, (tempoSamples - keep) / 2));
+                            const auto hist = computeKeyHist (mono, data->sampleRate, 30);
+                            const auto error = keyEngineError();
+                            if (hist.valid)
+                            {
+                                result.mass = hist.mass;
+                                std::copy (hist.v, hist.v + 12, result.hist);
+                            }
+                            if (hist.valid || error.isEmpty())
+                                storeCached (key, result);
+                            const auto keyMs = (int) (juce::Time::getMillisecondCounterHiRes() - started);
+                            logLine ("analysis " + data->name + ": tempo " + juce::String (tempoMs) + " ms, key "
+                                     + juce::String (keyMs) + " ms (" + error + ")");
+                            applyAnalysisLater (weak, weakClip, data, result, {}, AnalysisPart::key);
+                        });
                     });
                     return;
                 }
@@ -1191,17 +1187,26 @@ void Engine::addClipFromFile (const std::shared_ptr<Track>& track, const juce::F
 }
 
 void Engine::applyAnalysisLater (std::weak_ptr<Track> weak, std::weak_ptr<Clip> weakClip, std::shared_ptr<ClipData> data,
-                                 FileAnalysis a, std::function<void (std::shared_ptr<Clip>)> analysed)
+                                 FileAnalysis a, std::function<void (std::shared_ptr<Clip>)> analysed, AnalysisPart part)
 {
-    juce::MessageManager::callAsync ([this, weak, weakClip, data, a, analysed]
+    juce::MessageManager::callAsync ([this, weak, weakClip, data, a, analysed, part]
     {
         auto c = weakClip.lock();
         if (c == nullptr)
             return;
-        applyAnalysis (*data, a);
-        c->updateSpeed (getBpm());
-        if (auto owner = weak.lock())
-            ensureLive (owner, c);
+        if (part != AnalysisPart::tempo)
+        {
+            data->keyMass = a.mass;
+            std::copy (a.hist, a.hist + 12, data->keyHist);
+        }
+        if (part != AnalysisPart::key)
+        {
+            data->tempoConfidence = a.confidence;
+            data->fileBpm = a.confidence >= tempoMinConfidence ? a.bpm : 0.0;
+            c->updateSpeed (getBpm());
+            if (auto owner = weak.lock())
+                ensureLive (owner, c);
+        }
         if (analysed)
             analysed (c);
         if (onAnalysisDone)

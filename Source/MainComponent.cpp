@@ -11,18 +11,44 @@
 
 // ---------------------------------------------------------------- plugin window
 
+namespace
+{
+    constexpr auto defaultPresetId = "default";
+
+    juce::File presetFile (const juce::File& data, const juce::PluginDescription& description)
+    {
+        // The plug-in path may change after an update. The format and class ID stay the same.
+        const auto id = description.pluginFormatName + "|" + juce::String (description.uniqueId);
+        return data.getChildFile ("PluginPresets").getChildFile (juce::String::toHexString (id.hashCode64()) + ".xml");
+    }
+
+    std::unique_ptr<juce::XmlElement> readPresets (const juce::File& file)
+    {
+        auto xml = juce::XmlDocument::parse (file);
+        if (xml != nullptr && xml->hasTagName ("TC_PRESETS"))
+            return xml;
+        return std::make_unique<juce::XmlElement> ("TC_PRESETS");
+    }
+
+    juce::XmlElement* findPreset (const juce::XmlElement& presets, const juce::String& name)
+    {
+        return presets.getChildByAttribute ("name", name);
+    }
+}
+
 // content of a plugin window: a thin bar with the on / off switch above the editor of the plugin
 class PluginFrame : public juce::Component, private juce::ComponentListener, private juce::Timer
 {
 public:
     static constexpr int barHeight = 34;
 
-    PluginFrame (juce::AudioProcessorEditor* editorToOwn, std::function<bool()> isBypassed, std::function<void()> toggleBypass)
+    PluginFrame (juce::AudioProcessorEditor* editorToOwn, std::function<bool()> isBypassed, std::function<void()> toggleBypass,
+                 std::function<void (juce::Component&)> showPresets)
         : editor (editorToOwn), bypassed (std::move (isBypassed)), toggle (std::move (toggleBypass))
     {
         addAndMakeVisible (editor.get());
         editor->addComponentListener (this);
-        power.setButtonText ("ON");
+        power.setButtonText ("Вкл."_ru);
         power.setTooltip ("Включить / выключить плагин"_ru);
         power.setWantsKeyboardFocus (false);
         power.setColour (juce::TextButton::buttonColourId, Pal::sunken);
@@ -31,6 +57,9 @@ public:
         power.setColour (juce::TextButton::textColourOnId, Pal::onAccent);
         power.onClick = [this] { if (toggle) toggle(); refreshState(); };
         addAndMakeVisible (power);
+        presets.setButtonText ("Пресеты"_ru);
+        presets.onClick = [this, showPresets = std::move (showPresets)] { showPresets (presets); };
+        addAndMakeVisible (presets);
         refreshState();
         setSize (juce::jmax (260, editor->getWidth()), editor->getHeight() + barHeight);
         startTimerHz (8);
@@ -43,12 +72,13 @@ public:
         g.fillAll (Pal::surface);
         g.setColour (on ? Pal::text : Pal::textDim);
         g.setFont (juce::FontOptions (14.0f, juce::Font::bold));
-        g.drawText (on ? "Включён"_ru : "Выключен"_ru, 58, 0, getWidth() - 60, barHeight, juce::Justification::centredLeft);
+        g.drawText (on ? "Включён"_ru : "Выключен"_ru, 62, 0, getWidth() - 180, barHeight, juce::Justification::centredLeft);
     }
 
     void resized() override
     {
-        power.setBounds (10, 5, 40, barHeight - 10);
+        power.setBounds (10, 5, 46, barHeight - 10);
+        presets.setBounds (getWidth() - 112, 5, 102, barHeight - 10);
         editor->setTopLeftPosition (0, barHeight);
         if (editor->getWidth() != getWidth() || editor->getHeight() != getHeight() - barHeight)
             editor->setSize (getWidth(), getHeight() - barHeight);
@@ -76,12 +106,13 @@ private:
     std::unique_ptr<juce::AudioProcessorEditor> editor;
     std::function<bool()> bypassed;
     std::function<void()> toggle;
-    juce::TextButton power;
+    juce::TextButton power, presets;
     bool on = true;
 };
 
 PluginWindow::PluginWindow (juce::AudioPluginInstance& pluginToShow, std::function<void (PluginWindow*)> onCloseRequested,
-                            std::function<bool()> isBypassed, std::function<void()> toggleBypass)
+                            std::function<bool()> isBypassed, std::function<void()> toggleBypass,
+                            std::function<void (juce::Component&)> showPresets)
     : juce::DocumentWindow (pluginToShow.getName(), Pal::surface, juce::DocumentWindow::closeButton),
       plugin (&pluginToShow),
       onClose (std::move (onCloseRequested))
@@ -106,7 +137,7 @@ PluginWindow::PluginWindow (juce::AudioPluginInstance& pluginToShow, std::functi
         editor = new juce::GenericAudioProcessorEditor (*plugin);
 
     const bool resizableEditor = editor->isResizable();
-    setContentOwned (new PluginFrame (editor, std::move (isBypassed), std::move (toggleBypass)), true);
+    setContentOwned (new PluginFrame (editor, std::move (isBypassed), std::move (toggleBypass), std::move (showPresets)), true);
     setResizable (resizableEditor, false);
     centreWithSize (getWidth(), getHeight());
     setVisible (true);
@@ -302,7 +333,7 @@ MainComponent::MainComponent()
     keyUp.onClick = [this] { engine.setTranspose (engine.getTranspose() + 1); updateKeyDisplay(); };
     addAndMakeVisible (keyUp);
 
-    analysisButton.setTooltip ("Определение темпа и тональности: вручную, по миксу или Live (входной канал)"_ru);
+    analysisButton.setTooltip ("Определение темпа и тональности: вручную, по миксу или по входу дорожки"_ru);
     analysisButton.onClick = [this] { showAnalysisSettings(); };
     addAndMakeVisible (analysisButton);
     engine.onAnalysisDone = [safe = juce::Component::SafePointer<MainComponent> (this)] { if (safe != nullptr) { safe->updateKeyDisplay(); safe->refreshStrips(); safe->repaintTimeline(); } };
@@ -393,12 +424,12 @@ MainComponent::MainComponent()
         };
         if (tab != PlayerBar::Tab::Seq && library.projectNames().isEmpty())
         {
-            warn ("Плейлист и трек нельзя создать без секвенции. Сначала создайте секвенцию (вкладка Seq)."_ru);
+            warn ("Плейлист и трек нельзя создать без секвенции. Сначала создайте секвенцию (вкладка Секв.)."_ru);
             return;
         }
         if (tab == PlayerBar::Tab::Tracks && playlist.name.isEmpty())
         {
-            warn ("Трек нельзя создать без плейлиста. Сначала создайте плейлист (вкладка Playlist)."_ru);
+            warn ("Трек нельзя создать без плейлиста. Сначала создайте плейлист (вкладка Плейлисты)."_ru);
             return;
         }
         if (tab == PlayerBar::Tab::Seq)
@@ -1164,7 +1195,7 @@ void MainComponent::showSlotMenu (const std::shared_ptr<Track>& track, int slotI
     {
         if (effects.empty())
         {
-            m.addItem (9999, "Нет отмеченных плагинов (Меню > Список плагинов)"_ru, false);
+            m.addItem (9999, "Нет отмеченных плагинов (Меню > Плагины)"_ru, false);
             return;
         }
         for (size_t i = 0; i < effects.size(); ++i)
@@ -1175,7 +1206,7 @@ void MainComponent::showSlotMenu (const std::shared_ptr<Track>& track, int slotI
     if (slot != nullptr)
     {
         menu.addItem (1, "Открыть окно плагина"_ru);
-        menu.addItem (3, "Bypass", true, slot->bypass.load());
+        menu.addItem (3, "Выключить"_ru, true, slot->bypass.load());
         menu.addItem (4, "Убрать из слота"_ru);
         menu.addSeparator();
 
@@ -1234,6 +1265,9 @@ void MainComponent::loadPluginIntoSlot (const std::shared_ptr<Track>& track, int
                                         const juce::PluginDescription& desc)
 {
     juce::Component::SafePointer<MainComponent> safe (this);
+    const auto presets = readPresets (presetFile (engine.getDataDirectory(), desc));
+    const auto* preferred = findPreset (*presets, defaultPresetId);
+    const auto state = preferred != nullptr ? preferred->getAllSubText() : juce::String();
     engine.addPluginToTrack (track, slotIndex, desc, [safe, desc] (bool ok, const juce::String& error)
     {
         if (safe == nullptr)
@@ -1242,7 +1276,7 @@ void MainComponent::loadPluginIntoSlot (const std::shared_ptr<Track>& track, int
             juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "TC",
                                                     "Не удалось загрузить плагин \""_ru + desc.name + "\":\n"_ru + error);
         safe->refreshStrips();
-    });
+    }, state);
 }
 
 void MainComponent::slotDropped (const std::shared_ptr<Track>& target, int targetIndex, const juce::String& payload, bool copy)
@@ -1343,7 +1377,123 @@ void MainComponent::openPluginEditor (const std::shared_ptr<Track>& track, int s
             if (safe != nullptr)
                 safe->pluginWindows.removeObject (w, true);
         });
-    }, isBypassed, toggle));
+    }, isBypassed, toggle, [safe, instance, desc = slot->description] (juce::Component& anchor)
+    {
+        if (safe != nullptr)
+            safe->showPluginPresets (instance, desc, anchor);
+    }));
+}
+
+void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const juce::PluginDescription& desc,
+                                       juce::Component& anchor)
+{
+    const auto file = presetFile (engine.getDataDirectory(), desc);
+    const auto presets = readPresets (file);
+    juce::StringArray names;
+    for (const auto* entry : presets->getChildWithTagNameIterator ("PRESET"))
+        names.add (entry->getStringAttribute ("name"));
+
+    juce::PopupMenu menu;
+    menu.addItem (1, "Сохранить пресет…"_ru);
+    menu.addItem (2, "Сохранить как пресет по умолчанию"_ru);
+    if (! names.isEmpty())
+    {
+        menu.addSeparator();
+        for (int i = 0; i < names.size(); ++i)
+            menu.addItem (3 + i, names[i] == defaultPresetId ? "По умолчанию"_ru : names[i]);
+    }
+
+    juce::Component::SafePointer<MainComponent> safe (this);
+    juce::Component::SafePointer<juce::Component> button (&anchor);
+    const auto findTrack = [safe, button, plugin]() -> std::shared_ptr<Track>
+    {
+        if (safe != nullptr && button != nullptr)
+            for (auto& track : safe->engine.getTracks())
+                for (int index = 0; index < Track::numSlots; ++index)
+                    if (auto* slot = track->getSlot (index); slot != nullptr && slot->plugin.get() == plugin)
+                        return track;
+        return {};
+    };
+
+    menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&anchor),
+        [safe, findTrack, plugin, file, names] (int result)
+    {
+        auto track = findTrack();
+        if (result <= 0 || track == nullptr || safe == nullptr)
+            return;
+
+        if (result >= 3)
+        {
+            const auto current = readPresets (file);
+            if (const auto* entry = findPreset (*current, names[result - 3]))
+            {
+                juce::MemoryOutputStream state;
+                if (juce::Base64::convertFromBase64 (state, entry->getAllSubText()))
+                {
+                    track->applyPluginState (*plugin, state.getMemoryBlock());
+                    safe->engine.saveActiveSequence();
+                    safe->say ("Пресет загружен"_ru);
+                    return;
+                }
+            }
+            safe->say ("Не удалось загрузить пресет"_ru);
+            return;
+        }
+
+        const auto save = [safe, findTrack, plugin, file] (const juce::String& name)
+        {
+            if (safe == nullptr || findTrack() == nullptr)
+                return;
+            juce::MemoryBlock state;
+            plugin->getStateInformation (state);
+            if (state.isEmpty())
+            {
+                safe->say ("Плагин не предоставил настройки для сохранения"_ru);
+                return;
+            }
+
+            const auto current = readPresets (file);
+            if (auto* existing = findPreset (*current, name))
+                current->removeChildElement (existing, true);
+            auto* entry = current->createNewChildElement ("PRESET");
+            entry->setAttribute ("name", name);
+            entry->addTextElement (juce::Base64::toBase64 (state.getData(), state.getSize()));
+            const bool saved = file.getParentDirectory().createDirectory().wasOk() && file.replaceWithText (current->toString());
+            safe->say (saved ? "Пресет сохранён"_ru : "Не удалось сохранить пресет"_ru);
+        };
+
+        if (result == 1)
+        {
+            safe->askText ("Сохранить пресет"_ru, "Название"_ru, Library::uniqueName (names, "Пресет"_ru),
+                [safe, file, save] (const juce::String& name)
+                {
+                    if (safe == nullptr)
+                        return;
+                    if (name.equalsIgnoreCase (defaultPresetId) || name.equalsIgnoreCase ("По умолчанию"_ru))
+                    {
+                        safe->say ("Для этого имени используется команда сохранения пресета по умолчанию"_ru);
+                        return;
+                    }
+                    if (findPreset (*readPresets (file), name) != nullptr)
+                    {
+                        safe->say ("Пресет с таким именем уже существует"_ru);
+                        return;
+                    }
+                    save (name);
+                });
+        }
+        else
+        {
+            const auto storeDefault = [save] { save (defaultPresetId); };
+            if (! names.contains (defaultPresetId))
+                storeDefault();
+            else
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                    .withTitle ("Пресет по умолчанию"_ru).withMessage ("Заменить пресет по умолчанию текущими настройками?"_ru)
+                    .withButton ("Заменить"_ru).withButton ("Отмена"_ru),
+                    [storeDefault] (int choice) { if (choice == 1) storeDefault(); });
+        }
+    });
 }
 
 void MainComponent::closeEditorsFor (juce::AudioPluginInstance* plugin)
@@ -1429,14 +1579,14 @@ void MainComponent::showAnalysisSettings()
 
     juce::PopupMenu m;
     m.addSectionHeader ("Тональность"_ru);
-    m.addItem (10, "Вручную (без определения)"_ru, true, km == 0);
+    m.addItem (10, "Вручную"_ru, true, km == 0);
     m.addItem (11, "Определять по миксу"_ru, true, km == 1);
-    m.addItem (12, "Определять Live (по входу дорожки)"_ru, true, km == 2);
+    m.addItem (12, "Определять по входу дорожки"_ru, true, km == 2);
     m.addSectionHeader ("Темп"_ru);
     m.addItem (20, "Вручную"_ru, true, tm == 0);
     m.addItem (21, "Определять по миксу"_ru, true, tm == 1);
-    m.addItem (22, "Определять Live (по входу дорожки)"_ru, true, tm == 2);
-    m.addSectionHeader ("Live слушает вход дорожки"_ru);
+    m.addItem (22, "Определять по входу дорожки"_ru, true, tm == 2);
+    m.addSectionHeader ("Источник сигнала"_ru);
     m.addSubMenu ("Дорожка: "_ru + trackText, trackMenu);
 
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -1885,7 +2035,7 @@ void MainComponent::timerCallback()
                 engine.logLine ("tick disp=" + juce::String (displayClock) + " main=" + getBounds().toString() + " top=" + (getTopLevelComponent() != nullptr ? getTopLevelComponent()->getBounds().toString() : juce::String()) + " | " + engine.describeState());
             }
         }
-        cpuLabel.setText ("CPU " + juce::String ((int) std::round (engine.getCpuLoad() * 100.0f)) + "%",
+        cpuLabel.setText ("ЦП "_ru + juce::String ((int) std::round (engine.getCpuLoad() * 100.0f)) + "%",
                           juce::dontSendNotification);
         cpuLabel.setTooltip (juce::String (engine.getSampleRate(), 0) + " Гц, блок "_ru
                              + juce::String (engine.getBlockSize()) + "; " + engine.describeDeviceLatency());
