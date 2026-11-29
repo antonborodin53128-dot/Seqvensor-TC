@@ -1,5 +1,6 @@
 #include "MainComponent.h"
 #include "Russian.h"
+#include "StoragePaths.h"
 
 class TCApplication : public juce::JUCEApplication
 {
@@ -11,7 +12,10 @@ public:
     void initialise (const juce::String&) override
     {
         installRussianTranslations();
+        const auto storageWarning = tcstorage::initialise();
         mainWindow = std::make_unique<MainWindow> (getApplicationName());
+        if (storageWarning.isNotEmpty())
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Хранение данных"_ru, storageWarning);
     }
 
     void shutdown() override
@@ -63,9 +67,7 @@ public:
     private:
         static juce::File getStateFile()
         {
-            auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("TC");
-            dir.createDirectory();
-            return dir.getChildFile ("window.txt");
+            return tcstorage::dataDirectory().getChildFile ("window.txt");
         }
     };
 

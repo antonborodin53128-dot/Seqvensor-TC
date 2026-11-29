@@ -5,6 +5,7 @@
  #include <windows.h>
 #endif
 #include "MainComponent.h"
+#include "StoragePaths.h"
 #include "TempoDetect.h"
 #include "Builtin.h"
 #include "QrCode.h"
@@ -287,9 +288,8 @@ MainComponent::MainComponent()
     juce::PropertiesFile::Options opts;
     opts.applicationName = "TC";
     opts.filenameSuffix = ".settings";
-    opts.folderName = "TC";
     opts.storageFormat = juce::PropertiesFile::storeAsXML;
-    pluginScanProps = std::make_unique<juce::PropertiesFile> (opts);
+    pluginScanProps = std::make_unique<juce::PropertiesFile> (engine.getDataDirectory().getChildFile ("TC.settings"), opts);
 
     engine.initialise();
     engine.onTracksChanged = [this] { rebuildTracks(); };
@@ -1565,6 +1565,7 @@ void MainComponent::showMainMenu()
     menu.addItem (1, "Настройки аудио"_ru);
     menu.addItem (2, "Плагины"_ru);
     menu.addItem (10, "Настройка записи"_ru);
+    menu.addItem (13, "Хранение данных"_ru);
     menu.addItem (11, "Сохранить проект"_ru);
     menu.addItem (12, "Импорт"_ru);
 
@@ -1579,6 +1580,7 @@ void MainComponent::showMainMenu()
                                 case 1: safe->showAudioSettings(); break;
                                 case 2: safe->showPluginChooser(); break;
                                 case 10: safe->chooseRecordFolder(); break;
+                                case 13: safe->chooseStorageFolder(); break;
                                 case 11: safe->exportProject(); break;
                                 case 12: safe->importFromFile(); break;
                                 default: break;
@@ -3887,6 +3889,53 @@ void MainComponent::toggleRecording()
         say (message);
     else
         juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Запись"_ru, message);
+}
+
+void MainComponent::chooseStorageFolder()
+{
+    chooser = std::make_unique<juce::FileChooser> ("Папка хранения данных TC"_ru, engine.getDataDirectory());
+    juce::Component::SafePointer<MainComponent> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectDirectories,
+        [safe] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr || fc.getResult() == juce::File())
+            return;
+
+        const auto current = safe->engine.getDataDirectory();
+        const auto destination = fc.getResult();
+        if (tcstorage::overlaps (current, destination))
+        {
+            juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Хранение данных"_ru,
+                "Выберите отдельную папку, которая не вложена в текущую и не содержит её."_ru);
+            return;
+        }
+        if (destination == current)
+        {
+            if (tcstorage::saveLocation (current))
+                safe->say ("Текущая папка данных сохранена"_ru);
+            return;
+        }
+
+        juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+            .withTitle ("Хранение данных"_ru)
+            .withMessage (destination.getFullPathName() + "\n\n"_ru
+                + (tcstorage::containsLibrary (destination)
+                    ? "После перезапуска TC откроет данные, которые уже есть в этой папке."_ru
+                    : "При следующем запуске TC скопирует сюда текущие проекты, пресеты и настройки. Исходная копия сохранится."_ru))
+            .withButton ("Выбрать"_ru).withButton ("Отмена"_ru),
+            [safe, current, destination] (int choice)
+            {
+                if (safe == nullptr || choice != 1)
+                    return;
+                if (! tcstorage::saveLocation (current, destination))
+                {
+                    juce::AlertWindow::showMessageBoxAsync (juce::MessageBoxIconType::WarningIcon, "Хранение данных"_ru,
+                        "Не удалось сохранить новое расположение."_ru);
+                    return;
+                }
+                safe->say ("Новая папка применится при следующем запуске TC."_ru);
+            });
+    });
 }
 
 void MainComponent::chooseRecordFolder()

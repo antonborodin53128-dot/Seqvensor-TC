@@ -1,4 +1,5 @@
 #include "Engine.h"
+#include "StoragePaths.h"
 #include <set>
 #include "Stretch.h"
 #include "TempoDetect.h"
@@ -22,9 +23,7 @@ Engine::~Engine()
 
 juce::File Engine::getDataDirectory() const
 {
-    auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory).getChildFile ("TC");
-    dir.createDirectory();
-    return dir;
+    return tcstorage::dataDirectory();
 }
 
 void Engine::initialise()

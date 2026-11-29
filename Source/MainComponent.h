@@ -47,6 +47,7 @@ private:
     void showMainMenu();
     void exportScene (juce::String songName = {});
     void chooseRecordFolder();
+    void chooseStorageFolder();
     void toggleRecording();
     void importSceneFile (const juce::File& file);
     void importSequenceFile (const juce::File& file);

@@ -1,4 +1,5 @@
 #include "KeyDetect.h"
+#include "StoragePaths.h"
 #include "Text.h"
 
 #include <juce_audio_basics/juce_audio_basics.h>
@@ -68,8 +69,7 @@ namespace
                     return;
                 }
 
-                auto dir = juce::File::getSpecialLocation (juce::File::userApplicationDataDirectory)
-                               .getChildFile ("TC").getChildFile ("ort");
+                auto dir = tcstorage::dataDirectory().getChildFile ("ort");
                 dir.createDirectory();
                 auto file = dir.getChildFile ("onnxruntime.dll");
                 if (! file.existsAsFile() || (size_t) file.getSize() != dllSize)
