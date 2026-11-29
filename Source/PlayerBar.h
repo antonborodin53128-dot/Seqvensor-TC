@@ -20,7 +20,7 @@ public:
     struct Callbacks
     {
         std::function<void (Tab, int id)> rowClick, rowDouble;
-        std::function<void (Tab)> add, remove;
+        std::function<void (Tab)> add, remove, copy;
         std::function<void (Tab)> save;
         std::function<void()> previous, next, heightChanged;
         std::function<void()> qr;                               // the QR tab: show the code for the phones
@@ -95,6 +95,7 @@ private:
 
     juce::TextButton lyricsButton;
     juce::ListBox list;
+    IconButton copyButton { IconButton::Icon::Copy };
     IconButton saveButton { IconButton::Icon::Save }, trashButton { IconButton::Icon::Trash }, plusButton { IconButton::Icon::Plus };
     IconButton prevButton { IconButton::Icon::Prev }, nextButton { IconButton::Icon::Next };
 

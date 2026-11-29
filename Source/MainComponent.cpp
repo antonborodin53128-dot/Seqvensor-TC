@@ -402,12 +402,17 @@ MainComponent::MainComponent()
             return;
         }
         if (tab == PlayerBar::Tab::Seq)
-            askText ("Новая секвенция"_ru, "Название (например, группа):"_ru, "Новая секвенция"_ru,
+            askText ("Секвенция"_ru, "Название (например, группа):"_ru, "Секвенция"_ru,
                      [this] (juce::String n) { createProject (n); });
         else if (tab == PlayerBar::Tab::Playlist)
             askText ("Новый плейлист"_ru, "Название:"_ru, "Плейлист"_ru, [this] (juce::String n) { createPlaylist (n); });
         else
             askText ("Новый трек"_ru, "Название:"_ru, "Трек"_ru, [this] (juce::String n) { createSequence (n, true); });
+    };
+    playerBar.cb.copy = [this] (PlayerBar::Tab tab)
+    {
+        if (auto source = getCopySource (tab))
+            duplicateItem (*source);
     };
     playerBar.cb.remove = [this] (PlayerBar::Tab tab)
     {
@@ -1355,18 +1360,11 @@ void MainComponent::closeEditorsFor (juce::AudioPluginInstance* plugin)
 void MainComponent::showMainMenu()
 {
     juce::PopupMenu menu;
-    menu.addItem (1, "Настройки аудио (драйвер, устройство, буфер)..."_ru);
-    menu.addSeparator();
-    menu.addItem (2, "Плагины: отметить нужные..."_ru);
-    menu.addItem (3, "Плагины: сканировать VST3..."_ru);
-    menu.addSeparator();
-    menu.addItem (4, "Добавить дорожку"_ru);
-    menu.addItem (7, "Привязка клипов к сетке"_ru, true, timelineView.snap);
-    menu.addItem (6, "Сохранить всё"_ru);
-    menu.addSeparator();
-    menu.addItem (10, "Запись: папка - "_ru + engine.getRecordFolder().getFullPathName() + "  (изменить...)"_ru);
-    menu.addItem (11, "Сохранить секвенцию..."_ru);
-    menu.addItem (12, "Импорт..."_ru);
+    menu.addItem (1, "Настройки аудио"_ru);
+    menu.addItem (2, "Плагины"_ru);
+    menu.addItem (10, "Настройка записи"_ru);
+    menu.addItem (11, "Сохранить проект"_ru);
+    menu.addItem (12, "Импорт"_ru);
 
     juce::Component::SafePointer<MainComponent> safe (this);
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&menuButton),
@@ -1378,13 +1376,9 @@ void MainComponent::showMainMenu()
                             {
                                 case 1: safe->showAudioSettings(); break;
                                 case 2: safe->showPluginChooser(); break;
-                                case 3: safe->showPluginScanner(); break;
-                                case 4: safe->addTrack(); break;
-                                case 6: safe->saveEverything (true); break;
                                 case 10: safe->chooseRecordFolder(); break;
-                                case 11: safe->exportSequence(); break;
+                                case 11: safe->exportProject(); break;
                                 case 12: safe->importFromFile(); break;
-                                case 7: safe->timelineView.snap = ! safe->timelineView.snap; break;
                                 default: break;
                             }
                         });
@@ -1395,7 +1389,7 @@ void MainComponent::showAudioSettings()
     auto* selector = new juce::AudioDeviceSelectorComponent (engine.deviceManager, 0, 64, 0, 64,
                                                              false, false, false, false);
     selector->setSize (560, 520);
-    launchDialog (selector, "Аудио (драйвер, устройство, каналы, буфер)"_ru, false);
+    launchDialog (selector, "Настройки аудио"_ru, false);
 }
 
 void MainComponent::showPluginChooser()
@@ -1403,7 +1397,7 @@ void MainComponent::showPluginChooser()
     juce::Component::SafePointer<MainComponent> safe (this);
     auto* c = new PluginChooserComponent (engine, [safe] { if (safe != nullptr) safe->showPluginScanner(); });
     c->setSize (560, 480);
-    launchDialog (c, "Плагины для слотов дорожек"_ru, true);
+    launchDialog (c, "Плагины"_ru, true);
 }
 
 void MainComponent::showPluginScanner()
@@ -2903,8 +2897,173 @@ void MainComponent::deleteSelectedClips()
     repaintTimeline();
 }
 
+namespace
+{
+    juce::String numberedCopyName (const juce::StringArray& names, const juce::String& base)
+    {
+        for (int number = 1;; ++number)
+        {
+            const auto candidate = base + " " + juce::String (number);
+            if (! names.contains (candidate, true))
+                return candidate;
+        }
+    }
+
+    bool copyComposition (const juce::File& from, const juce::File& to)
+    {
+        if (to.exists() || ! from.copyFileTo (to))
+            return false;
+
+        const auto text = LyricsData::textFile (from);
+        const auto marks = LyricsData::markFile (from);
+        if ((! text.existsAsFile() || text.copyFileTo (LyricsData::textFile (to)))
+            && (! marks.existsAsFile() || marks.copyFileTo (LyricsData::markFile (to))))
+            return true;
+
+        LyricsData::remove (to);
+        to.deleteFile();
+        return false;
+    }
+}
+
+std::optional<MainComponent::CopySource> MainComponent::getCopySource (PlayerBar::Tab tab)
+{
+    const auto selection = playerBar.getSelectedIds();
+    if (selection.size() != 1)
+        return {};
+
+    const int row = selection.front();
+    const auto sequence = library.getProject();
+    if (tab == PlayerBar::Tab::Seq && juce::isPositiveAndBelow (row, projectRows.size()))
+        return CopySource { tab, projectRows[row], projectRows[row] };
+    if (tab == PlayerBar::Tab::Playlist && juce::isPositiveAndBelow (row, playlistRows.size()))
+        return CopySource { tab, sequence, playlistRows[row] };
+    if (tab == PlayerBar::Tab::Tracks)
+    {
+        if (juce::isPositiveAndBelow (row - 1000, otherTracks.size()))
+            return CopySource { tab, sequence, otherTracks[row - 1000] };
+        if (juce::isPositiveAndBelow (row, playlist.items.size()))
+            return CopySource { tab, sequence, playlist.items[row] };
+    }
+    return {};
+}
+
+void MainComponent::duplicateItem (const CopySource& source)
+{
+    const auto tab = source.tab;
+    const auto destination = library.getProject();
+    const auto destinationPlaylist = playlist.name;
+    if (tab == PlayerBar::Tab::Tracks && destinationPlaylist.isEmpty())
+    {
+        say ("Сначала выберите плейлист"_ru);
+        return;
+    }
+
+    const auto base = tab == PlayerBar::Tab::Seq ? "Секвенция"_ru
+                    : tab == PlayerBar::Tab::Playlist ? "Плейлист"_ru : "Трек"_ru;
+    const auto names = tab == PlayerBar::Tab::Seq ? library.projectNames()
+                     : tab == PlayerBar::Tab::Playlist ? library.playlistNames() : library.sequenceNames();
+    askText ("Создать копию"_ru, "Название"_ru, numberedCopyName (names, base),
+             [this, source, destination, destinationPlaylist, names] (juce::String input)
+             {
+                 const auto name = Library::sanitize (input);
+                 if (name == "." || name == ".." || name.endsWithChar ('.') || names.contains (name, true))
+                 {
+                     say ("Выберите другое название"_ru);
+                     return;
+                 }
+
+                 saveEverything (false);
+                 const auto from = library.projectDir (source.sequence);
+                 const auto fail = [this] { say ("Не удалось создать копию"_ru); };
+
+                 if (source.tab == PlayerBar::Tab::Seq)
+                 {
+                     const auto copy = library.projectDir (name);
+                     if (! from.isDirectory() || copy.exists())
+                         return fail();
+                     juce::TemporaryFile stage (copy);
+                     if (! from.copyDirectoryTo (stage.getFile()) || ! stage.getFile().moveFileTo (copy))
+                     {
+                         stage.getFile().deleteRecursively();
+                         return fail();
+                     }
+                     auto order = library.projectNames();
+                     order.removeString (name);
+                     order.add (name);
+                     library.setProjectOrder (order);
+                     switchProject (name);
+                     return;
+                 }
+
+                 if (library.getProject() != destination || playlist.name != destinationPlaylist)
+                     return fail();
+
+                 const auto sourceSongs = from.getChildFile ("Compositions");
+                 if (source.tab == PlayerBar::Tab::Tracks)
+                 {
+                     const auto copy = library.sequenceFile (name);
+                     if (! copyComposition (sourceSongs.getChildFile (source.name + ".xml"), copy))
+                         return fail();
+                     addToPlaylist (name);
+                     switchToSequence (name, playlist.items.indexOf (name));
+                     return;
+                 }
+
+                 const auto listFile = library.playlistFile (name);
+                 auto xml = juce::XmlDocument::parse (from.getChildFile ("Playlists").getChildFile (source.name + ".xml"));
+                 if (listFile.exists() || xml == nullptr || ! xml->hasTagName ("TC_PLAYLIST"))
+                     return fail();
+
+                 auto existing = library.sequenceNames();
+                 std::map<juce::String, juce::String> duplicates;
+                 std::vector<juce::File> created;
+                 bool ok = true;
+                 for (auto* item : xml->getChildWithTagNameIterator ("ITEM"))
+                 {
+                     const auto original = item->getStringAttribute ("seq");
+                     auto found = duplicates.find (original);
+                     if (found == duplicates.end())
+                     {
+                         const auto newName = numberedCopyName (existing, "Трек"_ru);
+                         const auto copy = library.sequenceFile (newName);
+                         if (! copyComposition (sourceSongs.getChildFile (Library::sanitize (original) + ".xml"), copy))
+                         {
+                             ok = false;
+                             break;
+                         }
+                         created.push_back (copy);
+                         existing.add (newName);
+                         found = duplicates.emplace (original, newName).first;
+                     }
+                     item->setAttribute ("seq", found->second);
+                 }
+
+                 if (! ok || ! listFile.replaceWithText (xml->toString()))
+                 {
+                     for (const auto& copy : created)
+                     {
+                         LyricsData::remove (copy);
+                         copy.deleteFile();
+                     }
+                     return fail();
+                 }
+                 loadPlaylistByName (name);
+             });
+}
+
 bool MainComponent::keyPressed (const juce::KeyPress& key)
 {
+    if (key == juce::KeyPress ('c', juce::ModifierKeys::ctrlModifier, 0))
+    {
+        copiedItem = getCopySource (playerBar.getTab());
+        return copiedItem.has_value();
+    }
+    if (key == juce::KeyPress ('v', juce::ModifierKeys::ctrlModifier, 0) && copiedItem)
+    {
+        duplicateItem (*copiedItem);
+        return true;
+    }
     if (key == juce::KeyPress ('a', juce::ModifierKeys::ctrlModifier, 0)
         || key == juce::KeyPress ('a', juce::ModifierKeys::commandModifier, 0))
     {
@@ -2964,7 +3123,9 @@ namespace
                 auto it = packed.find (path);
                 if (it == packed.end())
                 {
-                    auto name = Library::uniqueName (usedNames, f.getFileName());
+                    auto name = f.getFileName();
+                    for (int suffix = 2; usedNames.contains (name, true); ++suffix)
+                        name = f.getFileNameWithoutExtension() + " " + juce::String (suffix) + f.getFileExtension();
                     usedNames.add (name);
                     builder.addFile (f, 0, "audio/" + name);
                     it = packed.emplace (path, "audio/" + name).first;
@@ -3005,10 +3166,183 @@ namespace
         juce::FileOutputStream out (target);
         if (out.failedToOpen())
             return false;
-        builder.writeToStream (out, nullptr);
+        const bool written = builder.writeToStream (out, nullptr);
         out.flush();
-        return true;
+        return written && out.getStatus().wasOk();
     }
+}
+
+void MainComponent::exportProject()
+{
+    saveEverything (false);
+    chooser = std::make_unique<juce::FileChooser> ("Сохранить проект"_ru,
+        juce::File::getSpecialLocation (juce::File::userDocumentsDirectory).getChildFile ("TC.tcproject"),
+        "*.tcproject");
+
+    juce::Component::SafePointer<MainComponent> safe (this);
+    chooser->launchAsync (juce::FileBrowserComponent::saveMode | juce::FileBrowserComponent::canSelectFiles
+                              | juce::FileBrowserComponent::warnAboutOverwriting,
+                          [safe] (const juce::FileChooser& fc)
+    {
+        if (safe == nullptr || fc.getResult() == juce::File())
+            return;
+
+        safe->saveEverything (false);
+        juce::ZipFile::Builder builder;
+        std::map<juce::String, juce::String> packed;
+        juce::StringArray used;
+        int missing = 0;
+        juce::XmlElement manifest ("TC_PROJECT_ARCHIVE");
+        manifest.setAttribute ("version", 1);
+        manifest.setAttribute ("sequence", safe->library.getProject());
+        manifest.setAttribute ("playlist", safe->playlist.name);
+        if (auto song = safe->engine.getActiveSequence())
+            manifest.setAttribute ("composition", song->name);
+
+        const auto names = safe->library.projectNames();
+        for (int index = 0; index < names.size(); ++index)
+        {
+            const auto& name = names[index];
+            manifest.createNewChildElement ("SEQUENCE")->setAttribute ("name", name);
+            const auto prefix = "sequences/" + juce::String (index) + "/";
+            const auto dir = safe->library.projectDir (name);
+            const auto songs = dir.getChildFile ("Compositions");
+            for (const auto& file : songs.findChildFiles (juce::File::findFiles, false, "*.xml"))
+            {
+                auto xml = juce::XmlDocument::parse (file);
+                if (xml == nullptr || ! xml->hasTagName ("TC_PROJECT"))
+                {
+                    safe->say ("Не удалось прочитать трек "_ru + file.getFileNameWithoutExtension());
+                    return;
+                }
+                packClips (*xml, builder, packed, used, missing);
+                addText (builder, xml->toString(), prefix + "Compositions/" + file.getFileName());
+                for (const auto& sidecar : { LyricsData::textFile (file), LyricsData::markFile (file) })
+                    if (sidecar.existsAsFile())
+                        builder.addFile (sidecar, 0, prefix + "Compositions/" + sidecar.getFileName());
+            }
+            for (const auto& file : dir.getChildFile ("Playlists").findChildFiles (juce::File::findFiles, false, "*.xml;order.txt"))
+                builder.addFile (file, 0, prefix + "Playlists/" + file.getFileName());
+        }
+        addText (builder, manifest.toString(), "project.xml");
+
+        if (missing > 0)
+        {
+            safe->say ("Проект не сохранён. Не найдено аудиофайлов: "_ru + juce::String (missing));
+            return;
+        }
+
+        const auto target = fc.getResult().withFileExtension ("tcproject");
+        juce::TemporaryFile temp (target);
+        if (! writeZip (builder, temp.getFile()) || ! temp.overwriteTargetFileWithTemporary())
+        {
+            safe->say ("Не удалось записать проект"_ru);
+            return;
+        }
+        safe->say ("Проект сохранён: "_ru + target.getFileName());
+    });
+}
+
+void MainComponent::importProjectFile (const juce::File& file)
+{
+    juce::ZipFile zip (file);
+    auto manifest = juce::XmlDocument::parse (readEntry (zip, "project.xml"));
+    if (manifest == nullptr || ! manifest->hasTagName ("TC_PROJECT_ARCHIVE") || manifest->getIntAttribute ("version") != 1)
+    {
+        say ("Это не файл проекта TC"_ru);
+        return;
+    }
+
+    for (int index = 0; index < zip.getNumEntries(); ++index)
+    {
+        const auto* entry = zip.getEntry (index);
+        if (entry == nullptr || entry->isSymbolicLink || entry->filename.containsChar (':'))
+        {
+            say ("Недопустимый файл в архиве проекта"_ru);
+            return;
+        }
+    }
+
+    saveEverything (false);
+    auto order = library.projectNames();
+    const auto media = engine.getDataDirectory().getChildFile ("Media").getNonexistentChildFile ("project", {}, true);
+    std::vector<juce::File> installed;
+    const auto fail = [&]
+    {
+        for (const auto& dir : installed)
+            dir.deleteRecursively();
+        media.deleteRecursively();
+        say ("Не удалось импортировать проект"_ru);
+    };
+    if (! media.createDirectory().wasOk() || ! zip.uncompressTo (media, false).wasOk())
+        return fail();
+
+    const auto sequences = media.getChildFile ("sequences");
+    int index = 0;
+    juce::String selected;
+    for (const auto* entry : manifest->getChildWithTagNameIterator ("SEQUENCE"))
+    {
+        const auto original = entry->getStringAttribute ("name");
+        if (original.isEmpty() || original == "." || original == ".." || original.endsWithChar ('.')
+            || Library::sanitize (original) != original)
+            return fail();
+
+        auto name = original;
+        for (int suffix = 2; order.contains (name, true); ++suffix)
+            name = original + " " + juce::String (suffix);
+
+        const auto source = sequences.getChildFile (juce::String (index++));
+        const auto compositions = source.getChildFile ("Compositions");
+        const auto playlists = source.getChildFile ("Playlists");
+        if (! compositions.createDirectory().wasOk() || ! playlists.createDirectory().wasOk())
+            return fail();
+
+        for (const auto& song : compositions.findChildFiles (juce::File::findFiles, false, "*.xml"))
+        {
+            auto xml = juce::XmlDocument::parse (song);
+            if (xml == nullptr || ! xml->hasTagName ("TC_PROJECT"))
+                return fail();
+            for (auto* track : xml->getChildWithTagNameIterator ("TRACK"))
+                for (auto* clip : track->getChildWithTagNameIterator ("CLIP"))
+                {
+                    const auto path = clip->getStringAttribute ("file");
+                    const auto filename = path.fromFirstOccurrenceOf ("audio/", false, false);
+                    if (! path.startsWith ("audio/") || filename.isEmpty() || filename.containsAnyOf ("/\\:")
+                        || ! media.getChildFile (path).existsAsFile())
+                        return fail();
+                }
+            unpackClips (*xml, media);
+            if (! song.replaceWithText (xml->toString()))
+                return fail();
+        }
+
+        const auto target = library.projectDir (name);
+        if (target.exists() || ! source.moveFileTo (target))
+            return fail();
+
+        installed.push_back (target);
+        order.add (name);
+        if (original == manifest->getStringAttribute ("sequence"))
+            selected = name;
+    }
+
+    if (installed.empty())
+        return fail();
+
+    sequences.deleteRecursively();
+    media.getChildFile ("project.xml").deleteFile();
+    library.setProjectOrder (order);
+    if (selected.isNotEmpty())
+    {
+        library.setProject (selected);
+        playlist = Playlist();
+        playlistIndex = -1;
+        library.loadPlaylist (manifest->getStringAttribute ("playlist"), playlist);
+        enterProject (manifest->getStringAttribute ("composition"));
+    }
+    else
+        switchProject (installed.front().getFileName());
+    say ("Проект импортирован"_ru);
 }
 
 void MainComponent::exportScene (juce::String songName)
@@ -3376,7 +3710,7 @@ void MainComponent::importPlaylistFile (const juce::File& file)
 void MainComponent::importFromFile()
 {
     chooser = std::make_unique<juce::FileChooser> ("Импорт"_ru, juce::File::getSpecialLocation (juce::File::userDocumentsDirectory),
-                                                   "*.tcseq;*.tcpl;*.tcscene");
+                                                   "*.tcproject;*.tcseq;*.tcpl;*.tcscene");
     juce::Component::SafePointer<MainComponent> safe (this);
     chooser->launchAsync (juce::FileBrowserComponent::openMode | juce::FileBrowserComponent::canSelectFiles,
                           [safe] (const juce::FileChooser& fc)
@@ -3385,7 +3719,9 @@ void MainComponent::importFromFile()
                                   return;
                               const auto file = fc.getResult();
                               const auto ext = file.getFileExtension().toLowerCase();
-                              if (ext == ".tcseq")
+                              if (ext == ".tcproject")
+                                  safe->importProjectFile (file);
+                              else if (ext == ".tcseq")
                                   safe->importSequenceFile (file);
                               else if (ext == ".tcpl")
                                   safe->importPlaylistFile (file);

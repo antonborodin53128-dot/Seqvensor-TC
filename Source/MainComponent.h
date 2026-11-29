@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "Engine.h"
 #include "TrackComponent.h"
 #include "TempoControl.h"
@@ -51,6 +53,16 @@ private:
     void importFromFile();
     void exportPlaylist (juce::String name = {});
     void saveSelectionToFile (PlayerBar::Tab tab);
+    struct CopySource
+    {
+        PlayerBar::Tab tab;
+        juce::String sequence, name;
+    };
+    std::optional<CopySource> getCopySource (PlayerBar::Tab tab);
+    std::optional<CopySource> copiedItem;
+    void duplicateItem (const CopySource& source);
+    void exportProject();
+    void importProjectFile (const juce::File& file);
     void exportSequence (juce::String project = {});
     void showAudioSettings();
     void showPluginChooser();

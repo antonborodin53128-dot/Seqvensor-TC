@@ -56,7 +56,7 @@ private:
 class IconButton : public juce::Button
 {
 public:
-    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Record, Power };
+    enum class Icon { Play, Pause, Stop, Close, Gear, Menu, Arrow, Prev, Next, Save, Trash, Plus, Copy, Record, Power };
 
     explicit IconButton (Icon i) : juce::Button ({}), icon (i) {}
 
@@ -140,6 +140,13 @@ public:
                 g.drawLine (c.x, c.y - s * 1.3f, c.x, c.y - s * 0.1f, 2.0f);
                 break;
             }
+            case Icon::Copy:
+                g.drawRoundedRectangle (c.x - 7.0f, c.y - 7.0f, 10.0f, 10.0f, 1.5f, 1.5f);
+                g.setColour (Pal::surfaceLo);
+                g.fillRoundedRectangle (c.x - 3.0f, c.y - 3.0f, 10.0f, 10.0f, 1.5f);
+                g.setColour (Pal::text);
+                g.drawRoundedRectangle (c.x - 3.0f, c.y - 3.0f, 10.0f, 10.0f, 1.5f, 1.5f);
+                break;
             case Icon::Plus:
                 g.fillRoundedRectangle (juce::Rectangle<float> (s * 2.2f, 2.2f).withCentre (c), 1.0f);
                 g.fillRoundedRectangle (juce::Rectangle<float> (2.2f, s * 2.2f).withCentre (c), 1.0f);

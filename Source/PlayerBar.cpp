@@ -20,6 +20,8 @@ PlayerBar::PlayerBar() : list ("songs", nullptr)
     saveButton.setTooltip ("Сохранить в файл выбранное: секвенцию, плейлист или трек"_ru);
     saveButton.onClick = [this] { if (cb.save) cb.save (tab); };
     trashButton.onClick = [this] { if (cb.remove) cb.remove (tab); };
+    copyButton.setTooltip ("Создать копию выбранного"_ru);
+    copyButton.onClick = [this] { if (cb.copy) cb.copy (tab); };
     plusButton.onClick = [this] { if (cb.add) cb.add (tab); };
     lyricsButton.setButtonText (juce::String (juce::CharPointer_UTF8 ("T\xe2\x89\xa1")));
     lyricsButton.setTooltip ("Текст песни"_ru);
@@ -31,7 +33,7 @@ PlayerBar::PlayerBar() : list ("songs", nullptr)
     nextButton.setTooltip ("Следующий трек"_ru);
     nextButton.onClick = [this] { if (cb.next) cb.next(); };
 
-    for (auto* b : { &saveButton, &trashButton, &plusButton, &prevButton, &nextButton })
+    for (auto* b : { &saveButton, &trashButton, &copyButton, &plusButton, &prevButton, &nextButton })
         addAndMakeVisible (b);
 
     updateTabUi();
@@ -55,7 +57,7 @@ void PlayerBar::updateTabUi()
     switch (tab)
     {
         case Tab::Seq:
-            plusButton.setTooltip ("Новая секвенция"_ru);
+            plusButton.setTooltip ("Добавить секвенцию"_ru);
             trashButton.setTooltip ("Удалить секвенцию"_ru);
             break;
         case Tab::Playlist:
@@ -110,9 +112,9 @@ void PlayerBar::setCanStep (bool canPrev, bool canNext)
 
 juce::Rectangle<int> PlayerBar::tabRect (int index) const
 {
-    if (index == 3)   // the QR tab is narrower and sits after the three
-        return juce::Rectangle<int> (leftBlock.getX() + 3 * 94, leftBlock.getY(), 56, 30);
-    return juce::Rectangle<int> (leftBlock.getX() + index * 94, leftBlock.getY(), 88, 30);
+    const int tabWidth = juce::jmin (94, (leftBlock.getWidth() - 156 - 34) / 3);
+    const int width = index == 3 ? 30 : tabWidth - 4;
+    return { leftBlock.getX() + index * tabWidth, leftBlock.getY(), width, 30 };
 }
 
 void PlayerBar::resized()
@@ -130,9 +132,11 @@ void PlayerBar::resized()
     plateRect = r;
     lyricsButton.setBounds (plateRect.getRight() - 56, plateRect.getBottom() - 38, 44, 28);
 
-    // tab row: [Seq] [Playlist] [Tracks] ............ [save] [delete] [add]
+    // tab row: [Seq] [Playlist] [Tracks] ............ [save] [delete] [copy] [add]
     auto tabsRow = leftBlock.withHeight (30);
     plusButton.setBounds (tabsRow.removeFromRight (34).reduced (0, 3));
+    tabsRow.removeFromRight (4);
+    copyButton.setBounds (tabsRow.removeFromRight (34).reduced (0, 3));
     tabsRow.removeFromRight (4);
     trashButton.setBounds (tabsRow.removeFromRight (34).reduced (0, 3));
     tabsRow.removeFromRight (4);
