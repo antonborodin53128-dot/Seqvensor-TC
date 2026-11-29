@@ -35,6 +35,55 @@ namespace
     {
         return presets.getChildByAttribute ("name", name);
     }
+
+    class PresetMenuRow : public juce::PopupMenu::CustomComponent
+    {
+    public:
+        PresetMenuRow (juce::String label, std::shared_ptr<bool> deleteChosen)
+            : title (std::move (label))
+        {
+            setInterceptsMouseClicks (false, true);
+            trash.setTitle ("Delete " + title);
+            trash.setTooltip ("Delete preset");
+            trash.setWantsKeyboardFocus (false);
+            trash.setTriggeredOnMouseDown (true);
+            trash.onClick = [this, deleteChosen]
+            {
+                *deleteChosen = true;
+                triggerMenuItem();
+            };
+            addAndMakeVisible (trash);
+        }
+
+        void getIdealSize (int& width, int& height) override
+        {
+            width = 264;
+            height = 30;
+        }
+
+        void resized() override
+        {
+            trash.setBounds (getLocalBounds().removeFromRight (32).reduced (3, 3));
+        }
+
+        void paint (juce::Graphics& g) override
+        {
+            auto area = getLocalBounds();
+            if (isItemHighlighted())
+            {
+                g.setColour (findColour (juce::PopupMenu::highlightedBackgroundColourId));
+                g.fillRoundedRectangle (area.toFloat().reduced (1.0f, 0.5f), 5.0f);
+            }
+            g.setColour (findColour (isItemHighlighted() ? juce::PopupMenu::highlightedTextColourId : juce::PopupMenu::textColourId));
+            g.setFont (juce::FontOptions (14.0f));
+            g.drawFittedText (title, area.withTrimmedLeft (10).withTrimmedRight (40), juce::Justification::centredLeft, 1);
+        }
+
+    private:
+        juce::String title;
+        IconButton trash { IconButton::Icon::Trash };
+    };
+
 }
 
 // content of a plugin window: a thin bar with the on / off switch above the editor of the plugin
@@ -1445,6 +1494,7 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
     for (const auto* entry : presets->getChildWithTagNameIterator ("PRESET"))
         names.add (entry->getStringAttribute ("name"));
 
+    const auto deleteChosen = std::make_shared<bool> (false);
     juce::PopupMenu menu;
     menu.addItem (1, "Save preset...");
     menu.addItem (2, "Save as default preset");
@@ -1452,7 +1502,10 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
     {
         menu.addSeparator();
         for (int i = 0; i < names.size(); ++i)
-            menu.addItem (3 + i, names[i] == defaultPresetId ? "Default" : names[i]);
+        {
+            const auto label = names[i] == defaultPresetId ? juce::String ("Default") : names[i];
+            menu.addCustomItem (3 + i, std::make_unique<PresetMenuRow> (label, deleteChosen), nullptr, label);
+        }
     }
 
     juce::Component::SafePointer<MainComponent> safe (this);
@@ -1468,7 +1521,7 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
     };
 
     menu.showMenuAsync (juce::PopupMenu::Options().withTargetComponent (&anchor),
-        [safe, findTrack, plugin, file, names] (int result)
+        [safe, findTrack, plugin, file, names, deleteChosen] (int result)
     {
         auto track = findTrack();
         if (result <= 0 || track == nullptr || safe == nullptr)
@@ -1476,8 +1529,31 @@ void MainComponent::showPluginPresets (juce::AudioPluginInstance* plugin, const 
 
         if (result >= 3)
         {
+            if (result - 3 >= names.size())
+                return;
+            const auto name = names[result - 3];
+            if (*deleteChosen)
+            {
+                const auto label = name == defaultPresetId ? juce::String ("Default") : name;
+                juce::AlertWindow::showAsync (juce::MessageBoxOptions().withIconType (juce::MessageBoxIconType::QuestionIcon)
+                    .withTitle ("Delete preset").withMessage ("Delete \"" + label + "\"?")
+                    .withButton ("Delete").withButton ("Cancel"),
+                    [safe, file, name] (int choice)
+                    {
+                        if (choice != 1 || safe == nullptr)
+                            return;
+                        const auto presets = readPresets (file);
+                        if (auto* item = findPreset (*presets, name))
+                        {
+                            presets->removeChildElement (item, true);
+                            const bool saved = file.replaceWithText (presets->toString());
+                            safe->say (saved ? "Пресет удалён"_ru : "Не удалось удалить пресет"_ru);
+                        }
+                    });
+                return;
+            }
             const auto current = readPresets (file);
-            if (const auto* entry = findPreset (*current, names[result - 3]))
+            if (const auto* entry = findPreset (*current, name))
             {
                 juce::MemoryOutputStream state;
                 if (juce::Base64::convertFromBase64 (state, entry->getAllSubText()))
