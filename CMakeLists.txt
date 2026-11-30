@@ -73,6 +73,7 @@ juce_add_gui_app(FirstBar
     ICON_BIG "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon.png"
     ICON_SMALL "${CMAKE_CURRENT_SOURCE_DIR}/Resources/first-bar-icon-small.png"
     VERSION ${PROJECT_VERSION})
+set_target_properties(FirstBar PROPERTIES OUTPUT_NAME "FirstBar")
 
 juce_add_binary_data(first_bar_defaults
     HEADER_NAME FirstBarDefaults.h
